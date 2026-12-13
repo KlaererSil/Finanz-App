@@ -87,13 +87,44 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
 .shake{animation:shake .3s}
 @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .empty{text-align:center;color:var(--muted);padding:30px 10px}
+/* Tabellen & iPad */
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl td,.tbl th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.tbl th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.tbl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl tr.sum td{font-weight:700;border-bottom:0}
+.tbl tr.hl td{background:#0f2546}
+.tbl tr.click{cursor:pointer}
+.tbl input{padding:8px;font-size:15px}
+.hero{font-size:32px;font-weight:700;letter-spacing:-.02em;margin:2px 0 6px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}
+.dgrid .card{margin:0}
+.cols{display:grid;grid-template-columns:1fr;gap:0 16px}
+canvas{display:block;margin-top:8px;touch-action:none}
+nav.tabs button.wide{display:none}
+@media (min-width:820px){
+  #app{max-width:1180px;margin:0 0 0 220px;padding:calc(var(--safe-t) + 20px) 28px 40px}
+  nav.tabs{top:0;bottom:0;right:auto;width:200px;flex-direction:column;justify-content:flex-start;gap:4px;border-top:0;border-right:1px solid var(--line);padding:calc(var(--safe-t) + 20px) 10px 20px}
+  nav.tabs button,nav.tabs button.wide{display:flex;flex:none;flex-direction:row;gap:12px;font-size:16px;min-height:46px;padding:0 14px;border-radius:12px;justify-content:flex-start}
+  nav.tabs button.on{background:#4f8cff22}
+  nav.tabs button .i{font-size:20px}
+  .dgrid .span2{grid-column:span 2}
+  .cols{grid-template-columns:1fr 1fr}
+  #toast{bottom:30px}
+  #sheet{border-radius:22px;margin-bottom:auto;margin-top:auto;max-width:640px}
+  #sheetWrap{align-items:center}
+}
 </style>
 </head>
 <body>
 <div id="app"></div>
 <nav class="tabs" id="tabs">
+  <button data-tab="dashboard" class="wide"><span class="i">🏠</span>Übersicht</button>
   <button data-tab="eingabe"><span class="i">➕</span>Eingabe</button>
   <button data-tab="monat"><span class="i">📊</span>Monat</button>
+  <button data-tab="guv" class="wide"><span class="i">📈</span>GuV</button>
+  <button data-tab="bilanz" class="wide"><span class="i">⚖️</span>Bilanz</button>
+  <button data-tab="abschluss" class="wide"><span class="i">🗓️</span>Abschluss</button>
   <button data-tab="verlauf"><span class="i">🧾</span>Verlauf</button>
   <button data-tab="konten"><span class="i">🏦</span>Konten</button>
   <button data-tab="mehr"><span class="i">⚙️</span>Mehr</button>
@@ -197,7 +228,7 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
       schemaVersion: SCHEMA_VERSION,
       meta: { createdAt: today, lastExport: null, defaultAccountId: 'acc_alltag', activeGoalId: 'goal_debt', onboarded: false },
       accounts: accounts, categories: categories, standingOrders: [], transactions: [], claims: [],
-      positions: [], snapshots: [], monthClosings: [], goals: goals
+      positions: [], snapshots: [], monthClosings: [], goals: goals, deleted: []
     };
   }
 
@@ -208,7 +239,69 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
     try { return migrate(JSON.parse(raw)); } catch (e) { return createSeed(today); }
   }
   function save(storage, state) { storage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-  function migrate(state) { /* künftige Schema-Updates hier */ return state; }
+  function migrate(state) { if (!state.deleted) state.deleted = []; return state; }
+
+  // ---------------------------------------------------------------- Änderungen verfolgen & zusammenführen
+  // Sammlungen mit Schlüssel; Snapshots/Abschlüsse sind je Monat eindeutig
+  var COLLECTIONS = { accounts: 'id', categories: 'id', standingOrders: 'id', transactions: 'id', claims: 'id', positions: 'id', goals: 'id', snapshots: 'month', monthClosings: 'month' };
+  function keyOf(coll, r) { return r[COLLECTIONS[coll]]; }
+  function isDeleted(state, coll, key) { return (state.deleted || []).some(function (d) { return d.coll === coll && d.key === key; }); }
+  function stripStamp(r) { var c = {}; for (var k in r) if (k !== 'updatedAt') c[k] = r[k]; return JSON.stringify(c); }
+  /* Vor dem Speichern: geänderte/neue Einträge bekommen updatedAt, entfernte einen Lösch-Vermerk.
+     prev = zuletzt gespeicherter Stand (oder null). now = ISO-Zeitstempel. */
+  function trackChanges(prev, next, now) {
+    next.deleted = next.deleted || [];
+    Object.keys(COLLECTIONS).forEach(function (coll) {
+      var old = {}; ((prev && prev[coll]) || []).forEach(function (r) { old[keyOf(coll, r)] = r; });
+      var seen = {};
+      (next[coll] || []).forEach(function (r) {
+        var k = keyOf(coll, r); seen[k] = true;
+        if (!old[k] || stripStamp(old[k]) !== stripStamp(r) || !r.updatedAt) { if (!old[k] || stripStamp(old[k]) !== stripStamp(r)) r.updatedAt = now; else r.updatedAt = r.updatedAt || old[k].updatedAt || now; }
+      });
+      Object.keys(old).forEach(function (k) {
+        if (!seen[k] && !isDeleted(next, coll, k)) next.deleted.push({ coll: coll, key: k, at: now });
+      });
+    });
+    var metaOld = prev && prev.meta ? JSON.stringify(Object.assign({}, prev.meta, { updatedAt: 0 })) : null;
+    if (metaOld !== JSON.stringify(Object.assign({}, next.meta, { updatedAt: 0 }))) next.meta.updatedAt = now;
+    return next;
+  }
+  /* Zusammenführen (Regel von Nico bestätigt 13.12.2026):
+     - neue Einträge beider Geräte werden vereinigt
+     - derselbe Eintrag auf beiden geändert → neuere Änderung (updatedAt) gewinnt
+     - gelöschte Einträge bleiben gelöscht (Lösch-Vermerk schlägt ältere Änderungen) */
+  function mergeStates(local, incoming) {
+    var out = clone(local), inc = clone(migrate(incoming));
+    out.deleted = (local.deleted || []).slice();
+    inc.deleted.forEach(function (d) { if (!isDeleted(out, d.coll, d.key)) out.deleted.push(d); });
+    var stats = { added: 0, updated: 0, removed: 0 };
+    Object.keys(COLLECTIONS).forEach(function (coll) {
+      var map = {}, order = [];
+      (out[coll] || []).forEach(function (r) { var k = keyOf(coll, r); map[k] = r; order.push(k); });
+      (inc[coll] || []).forEach(function (r) {
+        var k = keyOf(coll, r);
+        if (!map[k]) { map[k] = r; order.push(k); stats.added++; }
+        else if ((r.updatedAt || '') > (map[k].updatedAt || '')) { map[k] = r; stats.updated++; }
+      });
+      out[coll] = order.filter(function (k) {
+        var del = out.deleted.filter(function (d) { return d.coll === coll && d.key === k; })[0];
+        if (del && del.at >= (map[k].updatedAt || '')) { stats.removed++; return false; }
+        return true;
+      }).map(function (k) { return map[k]; });
+    });
+    out.snapshots.sort(function (a, b) { return a.month < b.month ? -1 : 1; });
+    // Einstellungen: neuere gewinnen; Daueraufträge: spätester Lauf zählt (keine Doppelbuchung)
+    if ((inc.meta.updatedAt || '') > (out.meta.updatedAt || '')) out.meta = Object.assign({}, inc.meta);
+    out.meta.lastExport = [local.meta.lastExport, inc.meta.lastExport].filter(Boolean).sort().pop() || null;
+    out.meta.pausedClosings = (local.meta.pausedClosings || []).concat((inc.meta.pausedClosings || []).filter(function (m) { return (local.meta.pausedClosings || []).indexOf(m) < 0; }));
+    out.meta.onboarded = true;
+    out.standingOrders.forEach(function (so) {
+      var a = byId(local.standingOrders, so.id), b = byId(inc.standingOrders, so.id);
+      so.lastRun = [so.lastRun, a && a.lastRun, b && b.lastRun].filter(Boolean).sort().pop();
+    });
+    out.stats = stats;
+    return out;
+  }
 
   // ---------------------------------------------------------------- Validierung
   function validateState(s) {
@@ -394,7 +487,8 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
     state.standingOrders.forEach(function (so) {
       if (!so.active || !so.autoBook) { so.lastRun = today; return; }
       dueDates(so, so.lastRun || today, today).forEach(function (d) {
-        var base = { date: d, amount: so.amount, note: so.name, standingOrderId: so.id };
+        var base = { id: 'tx_' + so.id + '_' + d, date: d, amount: so.amount, note: so.name, standingOrderId: so.id };
+        if (byId(state.transactions, base.id) || isDeleted(state, 'transactions', base.id)) return; // schon gebucht (z. B. auf dem anderen Gerät)
         var t;
         if (isIncomeOrder(so)) t = addTransaction(state, Object.assign(base, { type: 'einnahme', accountId: so.toAccountId, categoryId: so.categoryId || 'cat_gehalt' }));
         else if (so.toAccountId) t = addTransaction(state, Object.assign(base, { type: 'umbuchung', accountId: so.fromAccountId, toAccountId: so.toAccountId }));
@@ -495,10 +589,15 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
     return state.accounts.filter(function (a) { return a.type === 'schulden' || a.type === 'giro'; })
       .reduce(function (s, a) { return s + Math.max(0, -accountBalance(state, a.id, asOf)); }, 0);
   }
-  function takeSnapshot(state, today, month) {
-    var bs = balanceSheet(state, today);
-    var snap = { month: month || monthOf(today), date: today, totalAssets: bs.totalAssets, totalLiabilities: bs.totalLiabilities,
-      receivables: bs.receivables, netWorth: bs.netWorth, debt: totalDebt(state, today) };
+  function monthEnd(month) { var p = parseDate(month + '-01'); return fmtDate(p.y, p.m, daysInMonth(p.y, p.m)); }
+  // Snapshot zum Monatsletzten (bzw. heute, falls der Monat noch läuft). Kontostände exakt nachgerechnet,
+  // Depot mit den zuletzt eingetragenen Kursen. late = verspätet nachgetragen.
+  function takeSnapshot(state, today, month, opts) {
+    month = month || monthOf(today);
+    var asOf = monthEnd(month) < today ? monthEnd(month) : today;
+    var bs = balanceSheet(state, asOf);
+    var snap = { month: month, date: asOf, takenAt: today, late: !!(opts && opts.late), totalAssets: bs.totalAssets, totalLiabilities: bs.totalLiabilities,
+      receivables: bs.receivables, netWorth: bs.netWorth, debt: totalDebt(state, asOf) };
     state.snapshots = state.snapshots.filter(function (s) { return s.month !== snap.month; });
     state.snapshots.push(snap);
     state.snapshots.sort(function (a, b) { return a.month < b.month ? -1 : 1; });
@@ -719,6 +818,40 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
   }
 
   // ---------------------------------------------------------------- Monatsabschluss
+  // Abschluss gilt als verspätet, wenn er nach dem 1. des Folgemonats gemacht wird
+  function isLateClosing(month, today) { return today > addMonths(month, 1) + '-01'; }
+  function isClosed(state, month) { return (state.monthClosings || []).some(function (c) { return c.month === month; }); }
+  /* Erinnerung: am Monatsletzten für den laufenden Monat, am 1. Nachfrage für den Vormonat.
+     Ältere offene Monate werden nur gelistet (openClosings), ohne Erinnerung. */
+  function isPaused(state, month) { return (state.meta.pausedClosings || []).indexOf(month) >= 0; }
+  function pauseClosingReminder(state, month) {
+    state.meta.pausedClosings = (state.meta.pausedClosings || []).filter(function (m) { return m !== month; }).concat([month]);
+  }
+  /* Erinnerung: am Monatsletzten (laufender Monat), am 1. Nachfrage (Vormonat), danach täglich,
+     bis der Abschluss gemacht oder die Erinnerung für diesen Monat pausiert ist. */
+  function closingReminder(state, today) {
+    var p = parseDate(today), m = monthOf(today), start = monthOf(state.meta.createdAt || today);
+    if (p.d === daysInMonth(p.y, p.m) && !isClosed(state, m) && !isPaused(state, m)) return { kind: 'monatsende', month: m };
+    var open = openClosings(state, today).filter(function (x) { return !isPaused(state, x); });
+    if (open.length) return { kind: p.d === 1 && open[open.length - 1] === addMonths(m, -1) ? 'nachfrage' : 'offen', month: open[0] };
+    return null;
+  }
+  function openClosings(state, today) {
+    var out = [], m = monthOf(state.meta.createdAt || today), cur = monthOf(today);
+    while (m < cur) { if (!isClosed(state, m)) out.push(m); m = addMonths(m, 1); }
+    return out;
+  }
+  // Restbudget je Budget-Konto → Umbuchungs-Vorschläge (Ziel: Schuldenkonto, sonst Konto des aktiven Ziels)
+  function leftoverTransfers(state, month, today) {
+    var gv = incomeStatement(state, month), g = activeGoal(state);
+    var debt = debtOrder(state, today).filter(function (d) { return !d.isDispo; })[0];
+    var to = debt ? debt.accountId : (g && g.accountIds ? g.accountIds[0] : emergencyAccount(state));
+    return state.accounts.filter(function (a) { return a.type === 'budget'; }).map(function (a) {
+      var amt = gv.categories.filter(function (c) { return c.kind === 'variabel' && c.accountId === a.id; })
+        .reduce(function (s2, c) { return s2 + Math.max(0, c.rest); }, 0);
+      return { fromAccountId: a.id, toAccountId: to, amount: amt };
+    }).filter(function (x) { return x.amount > 0 && x.toAccountId; });
+  }
   function monthClosing(state, month, today, save) {
     var cur = incomeStatement(state, month), prev = incomeStatement(state, addMonths(month, -1));
     function cmp(a, b) { return { abs: a - b, pct: b ? (a - b) / b * 100 : null }; }
@@ -728,11 +861,12 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
     var good = [], bad = [], next = [];
     if (cur.savingsRate != null && cur.savingsRate >= 20) good.push('Sparquote ' + cur.savingsRate.toFixed(1) + ' % – über 20 %.');
     if (prev.expenses && cur.expenses < prev.expenses) good.push('Ausgaben ' + fmt(prev.expenses - cur.expenses) + ' unter Vormonat.');
-    cur.categories.filter(function (c) { return c.kind === 'variabel' && c.soll && c.ist <= c.soll * 0.8; }).forEach(function (c) { good.push(c.name + ' klar im Budget (' + Math.round(c.pct) + ' %).'); });
+    cur.categories.filter(function (c) { return c.kind === 'variabel' && c.soll && c.ist > 0 && c.ist <= c.soll * 0.8; }).forEach(function (c) { good.push(c.name + ' klar im Budget (' + Math.round(c.pct) + ' %).'); });
     over.forEach(function (c) { bad.push(c.name + ': ' + fmt(c.over) + ' über Budget.'); });
     if (cur.lever) next.push('Größter Sparhebel: ' + cur.lever.name + (cur.lever.reason === 'ueberschreitung' ? ' – Budget einhalten oder realistisch anheben.' : ' – 10 % weniger spart ' + fmt(Math.round(cur.lever.amount * 0.1)) + '.'));
     var zb = zeroBased(state, addMonths(month, 1), today);
-    if (!zb.balanced) next.push('Noch ' + fmt(zb.toDistribute) + ' pro Monat zuweisen (Zero-Based).');
+    if (zb.toDistribute > 0) next.push('Noch ' + fmt(zb.toDistribute) + ' pro Monat zuweisen (Zero-Based).');
+    if (zb.toDistribute < 0) next.push('Nächster Monat ist um ' + fmt(-zb.toDistribute) + ' überplant – Daueraufträge prüfen.');
     // Übriges Budget verfällt (jeder Monat startet neu) → Erinnerung: umbuchen zur Tilgung bzw. aufs Zielkonto
     var leftover = cur.categories.filter(function (c) { return c.kind === 'variabel'; }).reduce(function (s2, c) { return s2 + Math.max(0, c.rest); }, 0);
     var debtTarget = debtOrder(state, today).filter(function (d) { return !d.isDispo; })[0];
@@ -742,7 +876,7 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
       vsPrev: { income: cmp(cur.income, prev.income), expenses: cmp(cur.expenses, prev.expenses) },
       top3: top3, overruns: over, goal: gs, summary: { good: good, over: bad, next: next } };
     if (save) {
-      result.snapshot = takeSnapshot(state, today, month);
+      result.snapshot = takeSnapshot(state, today, month, { late: isLateClosing(month, today) });
       state.monthClosings = (state.monthClosings || []).filter(function (c) { return c.month !== month; });
       state.monthClosings.push({ month: month, closedAt: today, income: cur.income, expenses: cur.expenses, savingsRate: cur.savingsRate });
     }
@@ -779,7 +913,9 @@ label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
     balanceSheet: balanceSheet, totalDebt: totalDebt, takeSnapshot: takeSnapshot,
     upsertPosition: upsertPosition, reconcileDepot: reconcileDepot, applyReconciliationRow: applyReconciliationRow,
     goalStatus: goalStatus, activeGoal: activeGoal, updateGoal: updateGoal, emergencyAccount: emergencyAccount, setActiveGoal: setActiveGoal, nextGoalSuggestion: nextGoalSuggestion, debtOrder: debtOrder,
-    recommendation: recommendation, monthClosing: monthClosing, dashboard: dashboard
+    recommendation: recommendation, monthClosing: monthClosing, dashboard: dashboard,
+    trackChanges: trackChanges, mergeStates: mergeStates, isPaused: isPaused, pauseClosingReminder: pauseClosingReminder,
+    monthEnd: monthEnd, isClosed: isClosed, isLateClosing: isLateClosing, closingReminder: closingReminder, openClosings: openClosings, leftoverTransfers: leftoverTransfers
   };
 });
 
@@ -813,7 +949,11 @@ function dayName(d) {
 function shortDate(d) { var p = d.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
 function acc(id) { return U.byId(S.accounts, id) || { name: '—' }; }
 function cat(id) { return U.byId(S.categories, id) || { name: '—', icon: '•' }; }
-function save() { F.save(localStorage, S); }
+function save() {
+  var prev = null; try { prev = JSON.parse(localStorage.getItem(F.STORAGE_KEY)); } catch (e) {}
+  F.trackChanges(prev, S, new Date().toISOString()); // Grundlage fürs Zusammenführen zwischen Geräten
+  F.save(localStorage, S);
+}
 function haptic() { if (navigator.vibrate) navigator.vibrate(10); }
 function pctClass(p) { return p > 100 ? 'r' : p >= 80 ? 'y' : 'g'; }
 function $(sel) { return document.querySelector(sel); }
@@ -851,7 +991,13 @@ function init() {
   var booked = F.runStandingOrders(S, today());
   save();
   qe.accountId = S.meta.defaultAccountId;
+  view = WIDE.matches ? 'dashboard' : 'eingabe';
   render();
+  var rem = F.closingReminder(S, today());
+  if (rem && rem.kind === 'nachfrage' && S.meta.lastClosingPrompt !== today()) {
+    S.meta.lastClosingPrompt = today(); save();
+    confirmSheet('Monatsabschluss ' + monthName(rem.month), 'Der Abschluss für ' + esc(monthName(rem.month)) + ' ist noch nicht gemacht. Jetzt erledigen?', 'Zum Abschluss', false, function () { closeMonth = rem.month; view = 'abschluss'; render(); });
+  }
   if (booked.length) toast(booked.length + ' Dauerauftrag-Buchung' + (booked.length > 1 ? 'en' : '') + ' ausgeführt');
 }
 
@@ -894,7 +1040,7 @@ function renderBalanceStep() {
     var g = U.byId(S.goals, 'goal_debt'); if (g) g.startDebt = F.totalDebt(S, today());
     S.meta.onboarded = true; save();
     $('#tabs').style.display = '';
-    qe.accountId = S.meta.defaultAccountId; view = 'eingabe'; render(); window.scrollTo(0, 0);
+    qe.accountId = S.meta.defaultAccountId; view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); window.scrollTo(0, 0);
     toast('Eingerichtet ✓');
   };
 }
@@ -902,8 +1048,232 @@ function renderBalanceStep() {
 // ---------------------------------------------------------------- Rendering
 function render() {
   document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === view); });
-  ({ eingabe: renderEingabe, monat: renderMonat, verlauf: renderVerlauf, konten: renderKonten, mehr: renderMehr })[view]();
+  ({ dashboard: renderDashboard, eingabe: renderEingabe, monat: renderMonat, guv: renderGuv, bilanz: renderBilanz, abschluss: renderAbschluss,
+     verlauf: renderVerlauf, konten: renderKonten, mehr: renderMehr })[view]();
 }
+// ================================================================ iPad-Ansichten
+var WIDE = window.matchMedia('(min-width: 820px)');
+function pct(n) { return n == null || !isFinite(n) ? '–' : n.toFixed(1).replace('.', ',') + ' %'; }
+function signEur(c) { return (c > 0 ? '+' : c < 0 ? '−' : '') + eur(Math.abs(c)); }
+function closingBanner() {
+  var r = F.closingReminder(S, today());
+  if (!r) return '';
+  return '<div class="banner b">🗓️ ' + (r.kind === 'monatsende' ? 'Heute ist Monatsende: Zeit für den Abschluss ' + esc(monthName(r.month)) + '.' : 'Der Monatsabschluss für ' + esc(monthName(r.month)) + ' ist noch offen.') +
+    '<button data-close-month="' + r.month + '">Abschluss</button><button data-pause-month="' + r.month + '">Pausieren</button></div>';
+}
+
+// --- Dashboard
+function renderDashboard() {
+  var t = today(), d = F.dashboard(S, t), m = U.monthOf(t), zb = F.zeroBased(S, m, t), gs = d.goal;
+  var h = '<h1>Übersicht</h1>' + closingBanner() + banners() + '<div class="dgrid">';
+  h += '<div class="card span2"><div class="muted small">Nettovermögen</div><div class="hero num ' + (d.netWorth < 0 ? 'neg' : '') + '">' + eur(d.netWorth) + '</div><canvas id="nwChart" height="150"></canvas></div>';
+  if (gs) {
+    h += '<div class="card"><div class="muted small">Aktives Ziel</div><div class="row"><b style="font-size:20px">' + esc(gs.name) + '</b><span class="num">' + Math.round(gs.progress * 100) + ' %</span></div>' +
+      '<div class="bar"><i class="g" style="width:' + Math.min(100, gs.progress * 100) + '%"></i></div><div class="small muted" style="margin-top:8px">' +
+      (gs.unset ? 'Zielbetrag noch nicht festgelegt' : (gs.type === 'schuldenfrei' ? 'Noch ' + eur(gs.remaining) + ' Schulden' : eur(gs.current) + ' von ' + eur(gs.target)) +
+      (gs.forecast && gs.forecast.date ? '<br>Prognose: <b style="color:var(--text)">' + esc(monthName(gs.forecast.date)) + '</b>' : '<br>keine Prognose möglich')) + '</div>' +
+      (d.recommendation.actions.length ? '<div class="small" style="margin-top:10px">' + d.recommendation.actions.map(function (a) { return '💡 ' + esc(a.text); }).join('<br>') + '</div>' : '') + '</div>';
+  }
+  h += '<div class="card"><div class="muted small">Sparquote ' + esc(monthName(m)) + '</div><div class="hero num">' + pct(d.savingsRate) + '</div>' +
+    '<div class="small muted">' + (zb.balanced ? 'Alles verteilt ✓' : (zb.toDistribute < 0 ? 'Überplant: ' : 'Noch zu verteilen: ') + '<b class="' + (zb.toDistribute < 0 ? 'neg' : 'warn') + '">' + eur(Math.abs(zb.toDistribute)) + '</b>') + '</div></div>';
+  h += '<div class="card"><div class="muted small">Restbudget ' + esc(monthName(m)) + '</div>' + d.budgets.map(function (b) {
+    var p = b.budget ? (b.spent / b.budget * 100) : 0;
+    return '<div style="margin-top:10px"><div class="row"><span>' + esc(b.name) + '</span><b class="num ' + (b.rest < 0 ? 'neg' : '') + '">' + eur(b.rest) + '</b></div><div class="bar"><i class="' + pctClass(p) + '" style="width:' + Math.min(100, p) + '%"></i></div></div>';
+  }).join('') + '</div>';
+  h += '<div class="card"><div class="muted small">Offene Erstattungen</div><div class="hero num">' + eur(d.openClaims) + '</div><div class="small muted">' + F.openClaims(S).map(function (c) { return esc(c.description) + ' · ' + eur(c.amount); }).join('<br>') + '</div></div>';
+  h += '<div class="card"><div class="muted small">Warnungen</div>' + (d.warnings.length ? d.warnings.map(function (w) {
+    var ic = { budget: '🔴', export: '💾', zerobased: '⚖️', envelope: '⚖️', abschluss: '🗓️' }[w.kind] || '⚠️';
+    return '<div style="margin-top:8px">' + ic + ' ' + esc(w.text) + '</div>';
+  }).join('') : '<div style="margin-top:8px">Keine ✓</div>') + '</div>';
+  h += '</div>';
+  $('#app').innerHTML = h;
+  drawNetWorthChart($('#nwChart'));
+}
+
+// --- Nettovermögen-Chart (Canvas, eine Linie, Hover-Tooltip)
+function chartPoints() {
+  var pts = S.snapshots.map(function (s) { return { label: monthName(s.month), month: s.month, v: s.netWorth, late: s.late }; });
+  var cur = U.monthOf(today());
+  if (!pts.length || pts[pts.length - 1].month !== cur) pts.push({ label: 'heute', month: cur, v: F.balanceSheet(S, today()).netWorth, live: true });
+  return pts;
+}
+function drawNetWorthChart(cv) {
+  if (!cv) return;
+  var pts = chartPoints(), dpr = window.devicePixelRatio || 1, W = cv.parentNode.clientWidth - 32, H = 150;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
+  var x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var padL = 70, padR = 16, padT = 12, padB = 24;
+  var vals = pts.map(function (p) { return p.v; }), mn = Math.min.apply(null, vals.concat(0)), mx = Math.max.apply(null, vals.concat(0));
+  if (mn === mx) { mx += 10000; mn -= 10000; }
+  var X = function (i) { return pts.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (pts.length - 1); };
+  var Y = function (v) { return padT + (mx - v) * (H - padT - padB) / (mx - mn); };
+  function draw(hover) {
+    x.clearRect(0, 0, W, H);
+    x.font = '11px -apple-system, sans-serif'; x.fillStyle = '#9aa4b2'; x.strokeStyle = '#253042'; x.lineWidth = 1;
+    [mx, (mx + mn) / 2, mn].forEach(function (v) { x.beginPath(); x.moveTo(padL, Y(v)); x.lineTo(W - padR, Y(v)); x.stroke(); x.textAlign = 'right'; x.fillText(eur(Math.round(v)).replace(',00', ''), padL - 8, Y(v) + 4); });
+    if (mn < 0 && mx > 0) { x.strokeStyle = '#4b5563'; x.beginPath(); x.moveTo(padL, Y(0)); x.lineTo(W - padR, Y(0)); x.stroke(); }
+    x.textAlign = 'center'; x.fillStyle = '#9aa4b2';
+    [0, pts.length - 1].forEach(function (i) { if (pts[i]) x.fillText(pts[i].label, X(i), H - 6); });
+    x.strokeStyle = '#4f8cff'; x.lineWidth = 2; x.lineJoin = 'round'; x.beginPath();
+    pts.forEach(function (p, i) { if (i) x.lineTo(X(i), Y(p.v)); else x.moveTo(X(i), Y(p.v)); }); x.stroke();
+    pts.forEach(function (p, i) {
+      x.beginPath(); x.arc(X(i), Y(p.v), 4, 0, 7);
+      if (p.late || p.live) { x.fillStyle = '#141a24'; x.fill(); x.strokeStyle = '#4f8cff'; x.lineWidth = 2; x.stroke(); }
+      else { x.fillStyle = '#4f8cff'; x.fill(); }
+    });
+    if (hover != null) {
+      var p = pts[hover], hx = X(hover);
+      x.strokeStyle = '#9aa4b2'; x.lineWidth = 1; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(hx, padT); x.lineTo(hx, H - padB); x.stroke(); x.setLineDash([]);
+      var txt = p.label + ': ' + eur(p.v) + (p.late ? ' (verspätet)' : p.live ? ' (aktuell)' : ''), tw = x.measureText(txt).width + 16;
+      var tx = Math.min(Math.max(hx - tw / 2, 0), W - tw);
+      x.fillStyle = '#e5e7eb'; x.beginPath(); x.roundRect ? x.roundRect(tx, 0, tw, 22, 6) : x.rect(tx, 0, tw, 22); x.fill();
+      x.fillStyle = '#0b0f17'; x.textAlign = 'left'; x.fillText(txt, tx + 8, 15);
+    }
+  }
+  draw(null);
+  function near(e) { var r = cv.getBoundingClientRect(), mxp = e.clientX - r.left, best = 0; pts.forEach(function (p, i) { if (Math.abs(X(i) - mxp) < Math.abs(X(best) - mxp)) best = i; }); return best; }
+  cv.onpointermove = function (e) { draw(near(e)); };
+  cv.onpointerdown = function (e) { draw(near(e)); };
+  cv.onpointerleave = function () { draw(null); };
+}
+
+// --- GuV
+var guvMonth = null;
+function renderGuv() {
+  var m = guvMonth || U.monthOf(today()), g = F.incomeStatement(S, m);
+  var h = '<div class="row"><button class="btn sm sec" data-guv="-1">‹</button><h1 style="margin:6px 0">GuV · ' + esc(monthName(m)) + '</h1><button class="btn sm sec" data-guv="1">›</button></div>';
+  h += '<div class="dgrid"><div class="card"><div class="muted small">Einnahmen</div><div class="hero num pos">' + eur(g.income) + '</div></div>' +
+    '<div class="card"><div class="muted small">Ausgaben</div><div class="hero num">' + eur(g.expenses) + '</div></div>' +
+    '<div class="card"><div class="muted small">Saldo</div><div class="hero num ' + (g.saldo < 0 ? 'neg' : 'pos') + '">' + signEur(g.saldo) + '</div></div>' +
+    '<div class="card"><div class="muted small">Sparquote</div><div class="hero num">' + pct(g.savingsRate) + '</div></div></div>';
+  if (g.lever) h += '<div class="banner b">🎯 Größter Sparhebel: <b>&nbsp;' + esc(g.lever.name) + '</b>&nbsp;' + (g.lever.reason === 'ueberschreitung' ? '– ' + eur(g.lever.amount) + ' über Budget' : '– ' + Math.round(g.lever.share) + ' % der variablen Ausgaben (' + eur(g.lever.amount) + ')') + '</div>';
+  h += '<h2>Einnahmen</h2><div class="card"><table class="tbl"><tbody>' + g.incomeRows.map(function (r) { return '<tr><td>' + esc(r.name) + '</td><td class="n">' + eur(r.amount) + '</td></tr>'; }).join('') +
+    '<tr class="sum"><td>Summe</td><td class="n">' + eur(g.income) + '</td></tr></tbody></table></div>';
+  ['variabel', 'fix'].forEach(function (kind) {
+    var rows = g.categories.filter(function (c) { return c.kind === kind; });
+    h += '<h2>' + (kind === 'variabel' ? 'Variable Ausgaben (Soll/Ist)' : 'Fixkosten') + '</h2><div class="card"><table class="tbl"><thead><tr><th>Kategorie</th><th class="n">Soll</th><th class="n">Ist</th><th class="n">Rest</th><th style="width:30%"></th></tr></thead><tbody>' +
+      rows.map(function (c) {
+        var p = c.pct === Infinity ? 100 : c.pct, hl = g.lever && g.lever.categoryId === c.id;
+        return '<tr' + (hl ? ' class="hl"' : '') + '><td>' + esc(c.icon + ' ' + c.name) + '</td><td class="n">' + eur(c.soll) + '</td><td class="n">' + eur(c.ist) + '</td><td class="n ' + (c.rest < 0 ? 'neg' : '') + '">' + eur(c.rest) + '</td>' +
+          '<td><div class="bar" style="margin:0"><i class="' + (kind === 'fix' ? 'g' : pctClass(p)) + '" style="width:' + Math.min(100, p) + '%"></i></div><div class="small muted num">' + (c.soll ? Math.round(p) + ' %' : '') + '</div></td></tr>';
+      }).join('') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(rows.reduce(function (s, c) { return s + c.soll; }, 0)) + '</td><td class="n">' + eur(rows.reduce(function (s, c) { return s + c.ist; }, 0)) + '</td><td></td><td></td></tr></tbody></table></div>';
+  });
+  h += '<p class="muted small">Ampel: grün unter 80 %, gelb 80–100 %, rot über 100 %. Umbuchungen, Tilgung und erstattbare Ausgaben zählen nicht als Ausgabe.</p>';
+  $('#app').innerHTML = h;
+}
+
+// --- Bilanz
+function renderBilanz() {
+  var t = today(), b = F.balanceSheet(S, t);
+  var h = '<h1>Bilanz</h1><div class="dgrid"><div class="card"><div class="muted small">Vermögen</div><div class="hero num">' + eur(b.totalAssets) + '</div></div>' +
+    '<div class="card"><div class="muted small">Verbindlichkeiten</div><div class="hero num neg">' + eur(b.totalLiabilities) + '</div></div>' +
+    '<div class="card"><div class="muted small">Nettovermögen</div><div class="hero num ' + (b.netWorth < 0 ? 'neg' : 'pos') + '">' + eur(b.netWorth) + '</div></div></div>';
+  h += '<div class="card"><div class="row"><b>Nettovermögen über die Zeit</b><span class="small muted">● Abschluss · ○ verspätet / aktuell</span></div><canvas id="nwChart" height="150"></canvas></div>';
+  h += '<div class="cols"><div><h2>Vermögen</h2><div class="card"><table class="tbl"><tbody>' + b.assets.map(function (a) {
+    return '<tr><td>' + esc(a.name) + (a.type === 'depot' ? '<div class="small muted">davon Wertpapiere ' + eur(F.depotValue(S)) + ', Guthaben ' + eur(a.cash) + '</div>' : '') + '</td><td class="n">' + eur(a.value) + '</td></tr>';
+  }).join('') + '<tr><td>Forderungen (offene Erstattungen)</td><td class="n">' + eur(b.receivables) + '</td></tr><tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalAssets) + '</td></tr></tbody></table></div></div>';
+  h += '<div><h2>Verbindlichkeiten</h2><div class="card"><table class="tbl"><tbody>' + (b.liabilities.length ? b.liabilities.map(function (a) {
+    return '<tr><td>' + esc(a.name) + (a.type === 'giro' ? ' (Dispo)' : '') + '</td><td class="n neg">' + eur(a.value) + '</td></tr>';
+  }).join('') : '<tr><td>Keine 🎉</td><td></td></tr>') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalLiabilities) + '</td></tr></tbody></table></div>' +
+    '<h2>Forderungen</h2><div class="card"><table class="tbl"><tbody>' + (b.claims.length ? b.claims.map(function (c) { return '<tr><td>' + esc(c.description) + '<div class="small muted">' + shortDate(c.date) + '</div></td><td class="n">' + eur(c.amount) + '</td><td class="n"><button class="btn sm" data-settle="' + c.id + '">Erstattet</button></td></tr>'; }).join('') : '<tr><td>Keine offenen</td></tr>') + '</tbody></table></div></div></div>';
+  // Depot
+  var tot = S.positions.reduce(function (s, p) { var x = F.positionPL(p); s.v += x.value; s.c += x.cost; return s; }, { v: 0, c: 0 });
+  h += '<h2>Depot · Positionen</h2><div class="card" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Name</th><th>ISIN</th><th class="n">Stück</th><th class="n">Einstand</th><th class="n">Kurs</th><th class="n">Wert</th><th class="n">G/V €</th><th class="n">G/V %</th></tr></thead><tbody>' +
+    (S.positions.length ? S.positions.map(function (p) {
+      var x = F.positionPL(p);
+      return '<tr class="click" data-pos="' + p.id + '"><td>' + esc(p.name) + '</td><td class="small">' + esc(p.isin) + '</td><td class="n">' + String(p.qty).replace('.', ',') + '</td><td class="n">' + eur(p.buyPrice) + '</td><td class="n">' + eur(p.price) + (p.priceDate ? '<div class="small muted">' + shortDate(p.priceDate) + '</div>' : '') + '</td><td class="n">' + eur(x.value) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + signEur(x.pl) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + pct(x.plPct) + '</td></tr>';
+    }).join('') : '<tr><td colspan="8" class="muted">Noch keine Positionen</td></tr>') +
+    '<tr class="sum"><td colspan="5">Summe</td><td class="n">' + eur(tot.v) + '</td><td class="n ' + (tot.v - tot.c < 0 ? 'neg' : 'pos') + '">' + signEur(tot.v - tot.c) + '</td><td class="n">' + pct(tot.c ? (tot.v - tot.c) / tot.c * 100 : null) + '</td></tr></tbody></table></div>' +
+    '<div class="grid2"><button class="btn sec" data-act="newPos">+ Position</button><button class="btn" data-act="reconcile">Depotabgleich</button></div>';
+  // Snapshot-Tabelle
+  h += '<h2>Monats-Snapshots</h2><div class="card"><table class="tbl"><thead><tr><th>Monat</th><th class="n">Vermögen</th><th class="n">Schulden</th><th class="n">Netto</th><th></th></tr></thead><tbody>' +
+    (S.snapshots.length ? S.snapshots.slice().reverse().map(function (s) { return '<tr><td>' + esc(monthName(s.month)) + '</td><td class="n">' + eur(s.totalAssets) + '</td><td class="n">' + eur(s.totalLiabilities) + '</td><td class="n">' + eur(s.netWorth) + '</td><td class="small muted">' + (s.late ? 'verspätet nachgetragen' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="5" class="muted">Noch kein Monatsabschluss</td></tr>') + '</tbody></table></div>';
+  $('#app').innerHTML = h;
+  drawNetWorthChart($('#nwChart'));
+}
+function posSheet(id) {
+  var p = id ? U.byId(S.positions, id) : { name: '', isin: '', qty: '', buyPrice: 0, price: 0 };
+  openSheet('<h3>' + (id ? 'Position bearbeiten' : 'Neue Position') + '</h3><label class="f">Name</label><input id="pName" value="' + esc(p.name) + '"><label class="f">ISIN</label><input id="pIsin" value="' + esc(p.isin) + '" autocapitalize="characters">' +
+    '<div class="grid2"><div><label class="f">Stückzahl</label><input id="pQty" inputmode="decimal" value="' + String(p.qty).replace('.', ',') + '"></div><div><label class="f">Einstandskurs (€/Stück)</label><input id="pBuy" inputmode="decimal" value="' + centsToInput(p.buyPrice) + '"></div></div>' +
+    '<label class="f">Aktueller Kurs (€/Stück)</label><input id="pPrice" inputmode="decimal" value="' + centsToInput(p.price) + '">' +
+    '<button class="btn" id="pOk">Speichern</button>' + (id ? '<button class="btn danger" id="pDel">Löschen</button>' : '') + '<button class="btn sec" id="pNo">Abbrechen</button>', function (el) {
+    el.querySelector('#pNo').onclick = closeSheet;
+    el.querySelector('#pOk').onclick = function () {
+      var qty = Number(el.querySelector('#pQty').value.replace(',', '.')), buy = parseAmount(el.querySelector('#pBuy').value), pr = parseAmount(el.querySelector('#pPrice').value);
+      if (!el.querySelector('#pName').value.trim() || !(qty >= 0) || isNaN(buy) || isNaN(pr)) { toast('Angaben prüfen'); return; }
+      var upd = { name: el.querySelector('#pName').value.trim(), isin: el.querySelector('#pIsin').value.trim().toUpperCase(), qty: qty, buyPrice: buy, price: pr, priceDate: today() };
+      if (id) upd.id = id; F.upsertPosition(S, upd);
+      save(); closeSheet(); render(); toast('Gespeichert ✓');
+    };
+    if (id) el.querySelector('#pDel').onclick = function () { confirmSheet('Position löschen?', esc(p.name), 'Löschen', true, function () { S.positions = S.positions.filter(function (x) { return x.id !== id; }); save(); render(); }); };
+  });
+}
+// Depotabgleich: Werte aus dem Depotauszug je Position eintragen → Abweichungen → per Tap übernehmen
+function reconcileSheet() {
+  var rows = S.positions.map(function (p) {
+    return '<tr><td>' + esc(p.name) + '<div class="small muted">' + esc(p.isin) + ' · gespeichert ' + String(p.qty).replace('.', ',') + ' × ' + eur(p.price) + '</div></td>' +
+      '<td><input data-rq="' + esc(p.isin) + '" inputmode="decimal" placeholder="Stück" value="' + String(p.qty).replace('.', ',') + '"></td><td><input data-rp="' + esc(p.isin) + '" inputmode="decimal" placeholder="Kurs €" value="' + centsToInput(p.price) + '"></td></tr>';
+  }).join('');
+  openSheet('<h3>Depotabgleich</h3><p class="muted small">Trag die Werte aus deinem Depotauszug ein. Danach zeigt die App die Abweichungen, die du einzeln übernehmen kannst.</p>' +
+    '<table class="tbl"><thead><tr><th>Position</th><th>Stück laut Auszug</th><th>Kurs laut Auszug</th></tr></thead><tbody>' + (rows || '<tr><td colspan="3" class="muted">Noch keine Positionen – lege zuerst eine an.</td></tr>') + '</tbody></table>' +
+    '<label class="f">Guthaben (Cash) laut Auszug, optional</label><input id="rCash" inputmode="decimal" placeholder="leer lassen = nicht prüfen">' +
+    '<button class="btn" id="rGo">Abweichungen anzeigen</button><div id="rOut"></div><button class="btn sec" id="rNo">Schließen</button>', function (el) {
+    el.querySelector('#rNo').onclick = function () { closeSheet(); render(); };
+    el.querySelector('#rGo').onclick = function () {
+      var st = { accountId: 'acc_depot', positions: S.positions.map(function (p) {
+        return { isin: p.isin, qty: Number(el.querySelector('[data-rq="' + p.isin + '"]').value.replace(',', '.')), price: parseAmount(el.querySelector('[data-rp="' + p.isin + '"]').value) };
+      }) };
+      if (st.positions.some(function (x) { return !(x.qty >= 0) || isNaN(x.price); })) { toast('Werte prüfen'); return; }
+      var cash = el.querySelector('#rCash').value.trim(); st.cash = cash ? parseAmount(cash) : null;
+      var res = F.reconcileDepot(S, st), out = '<table class="tbl" style="margin-top:12px"><tbody>';
+      res.rows.forEach(function (r, i) {
+        out += '<tr><td>' + esc(r.name || r.isin) + '</td><td class="n">' + (r.status === 'ok' ? '✓ stimmt' : (r.diffQty ? 'Stück ' + (r.diffQty > 0 ? '+' : '') + String(r.diffQty).replace('.', ',') + ' · ' : '') + 'Wert ' + signEur(r.diffValue)) + '</td><td class="n">' +
+          (r.status === 'ok' ? '' : '<button class="btn sm" data-apply="' + i + '">Übernehmen</button>') + '</td></tr>';
+      });
+      if (res.cashDiff != null) out += '<tr><td>Guthaben</td><td class="n">' + (res.cashDiff ? 'Abweichung ' + signEur(res.cashDiff) : '✓ stimmt') + '</td><td class="n">' + (res.cashDiff ? '<button class="btn sm" data-apply-cash="1">Übernehmen</button>' : '') + '</td></tr>';
+      el.querySelector('#rOut').innerHTML = out + '</tbody></table>';
+      el.querySelectorAll('[data-apply]').forEach(function (b) { b.onclick = function () { F.applyReconciliationRow(S, res.rows[+b.dataset.apply], today()); save(); b.outerHTML = '✓'; }; });
+      var bc = el.querySelector('[data-apply-cash]'); if (bc) bc.onclick = function () { F.setBalance(S, 'acc_depot', st.cash, today()); save(); bc.outerHTML = '✓'; };
+    };
+  });
+}
+
+// --- Monatsabschluss
+var closeMonth = null;
+function renderAbschluss() {
+  var t = today(), open = F.openClosings(S, t), cur = U.monthOf(t);
+  var m = closeMonth || open[0] || cur, r = F.monthClosing(S, m, t, false), done = F.isClosed(S, m), lt = F.leftoverTransfers(S, m, t);
+  var months = open.slice(); if (months.indexOf(cur) < 0) months.push(cur); if (months.indexOf(m) < 0) months.unshift(m);
+  var h = '<h1>Monatsabschluss</h1><div class="chips">' + months.map(function (x) { return '<button class="chip' + (x === m ? ' on' : '') + '" data-closemonth="' + x + '">' + esc(monthName(x)) + (F.isClosed(S, x) ? ' ✓' : '') + '</button>'; }).join('') + '</div>';
+  if (done) h += '<div class="banner b">✅ Abgeschlossen am ' + shortDate(S.monthClosings.filter(function (c) { return c.month === m; })[0].closedAt) + '. Erneut speichern aktualisiert den Snapshot.</div>';
+  function cmp(c) { return c.abs === 0 ? '±0' : signEur(c.abs) + (c.pct == null ? '' : ' (' + (c.pct > 0 ? '+' : '') + c.pct.toFixed(1).replace('.', ',') + ' %)'); }
+  h += '<div class="dgrid"><div class="card"><div class="muted small">Einnahmen</div><div class="hero num">' + eur(r.income) + '</div><div class="small muted">ggü. Vormonat ' + cmp(r.vsPrev.income) + '</div></div>' +
+    '<div class="card"><div class="muted small">Ausgaben</div><div class="hero num">' + eur(r.expenses) + '</div><div class="small muted">ggü. Vormonat ' + cmp(r.vsPrev.expenses) + '</div></div>' +
+    '<div class="card"><div class="muted small">Sparquote</div><div class="hero num">' + pct(r.savingsRate) + '</div></div></div>';
+  h += '<div class="cols"><div><h2>Top 3 Ausgaben</h2><div class="card"><table class="tbl"><tbody>' + (r.top3.length ? r.top3.map(function (c, i) { return '<tr><td>' + (i + 1) + '. ' + esc(c.icon + ' ' + c.name) + '</td><td class="n">' + eur(c.ist) + '</td></tr>'; }).join('') : '<tr><td class="muted">Keine Ausgaben</td></tr>') + '</tbody></table></div>' +
+    '<h2>Budgetüberschreitungen</h2><div class="card"><table class="tbl"><tbody>' + (r.overruns.length ? r.overruns.map(function (c) { return '<tr><td>🔴 ' + esc(c.name) + '</td><td class="n neg">+' + eur(c.over) + '</td></tr>'; }).join('') : '<tr><td>Keine ✓</td></tr>') + '</tbody></table></div></div>';
+  var g = r.goal;
+  h += '<div><h2>Aktives Ziel</h2><div class="card">' + (g ? '<div class="row"><b>' + esc(g.name) + '</b><span class="num">' + Math.round(g.progress * 100) + ' %</span></div><div class="bar"><i class="g" style="width:' + Math.min(100, g.progress * 100) + '%"></i></div><div class="small muted" style="margin-top:6px">' + (g.forecast && g.forecast.date ? 'Prognose: ' + esc(monthName(g.forecast.date)) : 'keine Prognose') + '</div>' : 'Kein Ziel aktiv') + '</div>' +
+    '<h2>Fazit</h2><div class="card small">' +
+    '<b class="pos">Gut gelaufen</b><br>' + (r.summary.good.length ? r.summary.good.map(esc).join('<br>') : '–') +
+    '<br><br><b class="neg">Über Budget</b><br>' + (r.summary.over.length ? r.summary.over.map(esc).join('<br>') : '–') +
+    '<br><br><b class="warn">Vorschlag nächster Monat</b><br>' + (r.summary.next.length ? r.summary.next.map(esc).join('<br>') : '–') + '</div></div></div>';
+  h += '<h2>Restbudget umbuchen</h2><div class="card">' + (lt.length ? '<p class="small muted" style="margin-top:0">Übriges Budget verfällt zum Monatswechsel. Überweise es in deiner Bank-App und hake hier ab, was eingetragen werden soll:</p>' + lt.map(function (x, i) {
+    return '<label class="row" style="padding:8px 0"><span><input type="checkbox" data-lt="' + i + '" checked style="width:22px;height:22px;vertical-align:-5px"> ' + esc(acc(x.fromAccountId).name) + ' → ' + esc(acc(x.toAccountId).name) + '</span><b class="num">' + eur(x.amount) + '</b></label>';
+  }).join('') : '<span class="muted">Kein Restbudget.</span>') + '</div>';
+  h += '<button class="btn" data-act="saveClosing" data-cm="' + m + '">' + (done ? 'Abschluss erneut speichern' : 'Abschluss speichern') + (F.isLateClosing(m, t) ? ' (verspätet)' : '') + '</button>';
+  $('#app').innerHTML = h;
+}
+function saveClosing(m) {
+  var t = today(), lt = F.leftoverTransfers(S, m, t), n = 0;
+  document.querySelectorAll('[data-lt]').forEach(function (cb) {
+    if (!cb.checked) return; var x = lt[+cb.dataset.lt];
+    F.transfer(S, x.fromAccountId, x.toAccountId, x.amount, t, 'Restbudget ' + monthName(m)); n++;
+  });
+  var r = F.monthClosing(S, m, t, true); save(); closeMonth = null; render();
+  toast('Abschluss ' + monthName(m) + ' gespeichert' + (r.snapshot.late ? ' (verspätet)' : '') + (n ? ' · ' + n + ' Umbuchung' + (n > 1 ? 'en' : '') : ''));
+}
+
 document.getElementById('tabs').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return;
   view = b.dataset.tab; window.scrollTo(0, 0); render();
@@ -923,7 +1293,7 @@ function renderEingabe() {
   var display = amt.replace(/^(\d+)/, function (m) { return Number(m).toLocaleString('de-DE'); });
   var accounts = S.accounts.filter(function (a) { return !a.archived && a.type !== 'sparen' && a.type !== 'depot'; });
   var cats = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
-  $('#app').innerHTML = (F.exportDue(S, t) ? '<div class="qe-top" style="color:var(--yellow)"><span>💾 Backup fällig</span><button class="chip" data-act="export" style="min-height:30px;padding:4px 12px">Export</button></div>' : '') +
+  $('#app').innerHTML = closingBanner() + (F.exportDue(S, t) ? '<div class="qe-top" style="color:var(--yellow)"><span>💾 Backup fällig</span><button class="chip" data-act="export" style="min-height:30px;padding:4px 12px">Export</button></div>' : '') +
     '<div class="qe-top"><span>Heute: <b class="num" style="color:var(--text)">' + eur(day.spentToday) + '</b></span>' +
     (accRow ? '<span>' + esc(accRow.name.replace(/ \(.*\)/, '')) + ' Rest: <b class="num ' + (accRow.rest < 0 ? 'neg' : 'pos') + '">' + eur(accRow.rest) + '</b></span>' : '') + '</div>' +
     '<div class="amount num' + (qe.amount ? '' : ' zero') + '" id="amt">' + esc(display) + ' €</div>' +
@@ -971,7 +1341,7 @@ function renderMonat() {
   var variable = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
   var vSoll = variable.reduce(function (s, c) { return s + c.soll; }, 0), vIst = variable.reduce(function (s, c) { return s + c.ist; }, 0);
   var claims = F.openClaims(S);
-  var h = '<h1>' + esc(monthName(m)) + '</h1>' + banners();
+  var h = '<h1>' + esc(monthName(m)) + '</h1>' + closingBanner() + banners();
   if (!zb.balanced) h += '<div class="banner ' + (zb.toDistribute < 0 ? 'r' : 'y') + '">⚖️ ' + (zb.toDistribute < 0 ? 'Überplant: ' : 'Noch zu verteilen: ') + '<b class="num">' + eur(Math.abs(zb.toDistribute)) + '</b><button data-tab-go="konten">Ansehen</button></div>';
   h += '<div class="card"><div class="muted small">Variable Ausgaben diesen Monat</div><div class="row"><span class="big num">' + eur(vIst) + '</span><span class="muted num">von ' + eur(vSoll) + '</span></div>' +
     '<div class="bar"><i class="' + pctClass(vSoll ? vIst / vSoll * 100 : 0) + '" style="width:' + Math.min(100, vSoll ? vIst / vSoll * 100 : 0) + '%"></i></div>' +
@@ -1231,10 +1601,21 @@ document.getElementById('importFile').addEventListener('change', function (e) {
       if (S && S.meta.onboarded) return confirmSheet('Daten überschreiben?', 'Die Startdatei ersetzt <b>alle Daten auf diesem Gerät</b>.', 'Überschreiben', true, go);
       return go();
     }
-    confirmSheet('Daten überschreiben?', 'Die Datei „' + esc(f.name) + '“ enthält ' + n + ' Buchungen (Export vom ' + (res.state.meta.lastExport ? shortDate(res.state.meta.lastExport) : '?') + ').<br><b>Alle Daten auf diesem Gerät werden ersetzt.</b>', 'Überschreiben', true, function () {
-      S = res.state; save();
-      $('#tabs').style.display = ''; qe.accountId = S.meta.defaultAccountId;
-      F.runStandingOrders(S, today()); save(); view = 'eingabe'; render(); toast('Import erfolgreich ✓');
+    var info = 'Die Datei „' + esc(f.name) + '“ enthält ' + n + ' Buchungen (Export vom ' + (res.state.meta.lastExport ? shortDate(res.state.meta.lastExport) : '?') + ').';
+    var finish = function (msg) { save(); $('#tabs').style.display = ''; qe.accountId = S.meta.defaultAccountId; F.runStandingOrders(S, today()); save(); view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); toast(msg); };
+    if (!S || !S.meta.onboarded) { S = res.state; S.meta.onboarded = true; return finish('Import erfolgreich ✓'); }
+    openSheet('<h3>Daten importieren</h3><p class="muted">' + info + '</p>' +
+      '<button class="btn" id="mMerge">Zusammenführen (empfohlen)</button><p class="muted small">Neue Einträge beider Geräte bleiben erhalten, bei Änderungen am selben Eintrag gewinnt die neuere, Gelöschtes bleibt gelöscht.</p>' +
+      '<button class="btn danger" id="mReplace">Alles ersetzen</button><button class="btn sec" id="mNo">Abbrechen</button>', function (el) {
+      el.querySelector('#mNo').onclick = closeSheet;
+      el.querySelector('#mMerge').onclick = function () {
+        var merged = F.mergeStates(S, res.state), st = merged.stats; delete merged.stats; S = merged; closeSheet();
+        finish('Zusammengeführt: ' + st.added + ' neu, ' + st.updated + ' aktualisiert, ' + st.removed + ' entfernt');
+      };
+      el.querySelector('#mReplace').onclick = function () {
+        closeSheet();
+        confirmSheet('Wirklich alles ersetzen?', '<b>Alle Daten auf diesem Gerät werden durch die Datei ersetzt.</b>', 'Ersetzen', true, function () { S = res.state; S.meta.onboarded = true; finish('Import erfolgreich ✓'); });
+      };
     });
   };
   r.readAsText(f);
@@ -1242,6 +1623,7 @@ document.getElementById('importFile').addEventListener('change', function (e) {
 
 // ---------------------------------------------------------------- Event-Delegation
 document.getElementById('app').addEventListener('click', function (e) {
+  var tr = e.target.closest('tr[data-pos]'); if (tr) return posSheet(tr.dataset.pos);
   var b = e.target.closest('button'); if (!b) return;
   var d = b.dataset;
   if (d.key) return pressKey(d.key);
@@ -1253,6 +1635,13 @@ document.getElementById('app').addEventListener('click', function (e) {
   if (d.so) return soSheet(d.so);
   if (d.catedit) return catSheet(d.catedit);
   if (d.tabGo) { view = d.tabGo; return render(); }
+  if (d.closeMonth) { closeMonth = d.closeMonth; view = 'abschluss'; window.scrollTo(0, 0); return render(); }
+  if (d.pauseMonth) { F.pauseClosingReminder(S, d.pauseMonth); save(); render(); return toast('Erinnerung für ' + monthName(d.pauseMonth) + ' pausiert'); }
+  if (d.closemonth) { closeMonth = d.closemonth; return render(); }
+  if (d.guv) { guvMonth = U.addMonths(guvMonth || U.monthOf(today()), +d.guv); return render(); }
+  if (d.act === 'saveClosing') return saveClosing(d.cm);
+  if (d.act === 'newPos') return posSheet(null);
+  if (d.act === 'reconcile') return reconcileSheet();
   if (d.month) { hist.month = U.addMonths(hist.month || U.monthOf(today()), +d.month); return renderVerlauf(); }
   if (d.goal) return goalSheet(d.goal);
   if (d.goalActivate) { F.setActiveGoal(S, d.goalActivate); save(); render(); return toast('Aktives Ziel: ' + U.byId(S.goals, d.goalActivate).name); }
@@ -1293,6 +1682,7 @@ document.getElementById('app').addEventListener('click', function (e) {
   } catch (e) { /* ohne Icon weiter */ }
 })();
 
+window.addEventListener('resize', function () { if (S && S.meta.onboarded && (view === 'dashboard' || view === 'bilanz')) render(); });
 window.__app = { get state() { return S; }, render: render, setView: function (v) { view = v; render(); } };
 init();
 })();

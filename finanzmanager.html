@@ -495,6 +495,12 @@ nav.tabs button.wide{display:none}
       dueDates(so, so.lastRun || today, today).forEach(function (d) {
         var base = { id: 'tx_' + so.id + '_' + d, date: d, amount: so.amount, note: so.name, standingOrderId: so.id };
         if (byId(state.transactions, base.id) || isDeleted(state, 'transactions', base.id)) return; // schon gebucht (z. B. auf dem anderen Gerät)
+        if (so.untilPaidOff && so.toAccountId) { // Tilgung nur bis die Schuld weg ist (letzte Rate = Restschuld), dann endet der DA
+          var owed = -accountBalance(state, so.toAccountId, d);
+          if (owed <= 0 || !so.active) { if (so.active) { so.active = false; so.paidOffAt = d; } return; }
+          base.amount = Math.min(so.amount, owed);
+          if (base.amount === owed) { so.active = false; so.paidOffAt = d; }
+        }
         var t;
         if (isIncomeOrder(so)) t = addTransaction(state, Object.assign(base, { type: 'einnahme', accountId: so.toAccountId, categoryId: so.categoryId || 'cat_gehalt' }));
         else if (so.toAccountId) t = addTransaction(state, Object.assign(base, { type: 'umbuchung', accountId: so.fromAccountId, toAccountId: so.toAccountId }));
@@ -734,7 +740,7 @@ nav.tabs button.wide{display:none}
       var inSources = !!(c || f);
       var nw = { name: (f && f.name) || (c && c.name) || (old && old.name) || isin,
         qty: f ? f.qty : c ? c.qty : null, buyPrice: c ? c.buyPrice : old ? old.buyPrice : null,
-        price: f ? f.price : old ? old.price : null, priceDate: f ? f.priceDate : old ? old.priceDate : null };
+        price: f ? f.price : old ? old.price : null, priceDate: f ? f.priceDate : old ? old.priceDate : null, kind: (f && f.kind) || (old && old.kind) || null };
       var warn = c && f && Math.abs(c.qty - f.qty) > 1e-6 ? 'Stückzahl CSV ' + c.qty + ' ≠ PDF ' + f.qty : null;
       var status = !inSources ? 'fehlt' : !old ? 'neu'
         : (Math.abs(old.qty - nw.qty) > 1e-6 || (c && Math.abs(old.buyPrice - nw.buyPrice) >= 0.5) || (f && old.price !== nw.price)) ? 'abweichung' : 'ok';
@@ -749,9 +755,114 @@ nav.tabs button.wide{display:none}
     if (row.status === 'fehlt') { state.positions = state.positions.filter(function (p) { return p.id !== row.positionId; }); return null; }
     var upd = { name: row.next.name, isin: row.isin, qty: row.next.qty, buyPrice: row.next.buyPrice != null ? row.next.buyPrice : row.next.price || 0,
       price: row.next.price != null ? row.next.price : row.next.buyPrice || 0, priceDate: row.next.priceDate || today };
+    if (row.next.kind) upd.kind = row.next.kind;
     var accId = row.accountId || 'acc_depot'; upd.accountId = accId;
     if (row.positionId) upd.id = row.positionId; else upd.id = accId === 'acc_depot' ? 'pos_' + row.isin : 'pos_' + accId + '_' + row.isin;
     return upsertPosition(state, upd);
+  }
+
+  // ---------------------------------------------------------------- Live-Kurse (Entscheidung 13.12.2026)
+  /* Kurse kommen beim Öffnen der App: Wertpapiere von Yahoo Finance über den CORS-Zwischendienst proxy.cors.dev,
+     Krypto direkt von Coinbase. Nach außen gehen nur Kürzel/ISINs, nie Stückzahlen oder Beträge.
+     Fällt die Abfrage aus, bleibt der letzte Kurs (z. B. aus dem PDF) mit seinem Datum stehen. */
+  var QUOTE_PROXY = 'https://proxy.cors.dev/';
+  var YAHOO = 'https://query1.finance.yahoo.com';
+  // Euro-Börsen bei Yahoo, in dieser Reihenfolge bevorzugt (Xetra zuerst)
+  var EUR_SUFFIXES = ['.DE', '.F', '.SG', '.MU', '.DU', '.BE', '.HM', '.HA', '.AS', '.PA', '.MI', '.MC', '.BR', '.VI', '.HE', '.LS', '.IR'];
+  function isIsin(s) { return /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(s || ''); }
+  function isCryptoPos(p) { return p.kind === 'crypto' || (!!p.isin && !isIsin(p.isin)); }
+  function quoteSearchUrl(isin) { return QUOTE_PROXY + YAHOO + '/v1/finance/search?q=' + encodeURIComponent(isin) + '&quotesCount=10&newsCount=0'; }
+  function quoteChartUrl(sym) { return QUOTE_PROXY + YAHOO + '/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1d&interval=1d'; }
+  function quoteSparkUrl(syms) { return QUOTE_PROXY + YAHOO + '/v8/finance/spark?symbols=' + syms.map(encodeURIComponent).join(',') + '&range=1d&interval=1d'; }
+  function cryptoUrl(code) { return 'https://api.coinbase.com/v2/prices/' + encodeURIComponent(code) + '-EUR/spot'; }
+  function eurRank(sym) { for (var i = 0; i < EUR_SUFFIXES.length; i++) if (sym.slice(-EUR_SUFFIXES[i].length) === EUR_SUFFIXES[i]) return i; return 99; }
+  // Suchergebnis → bestes Kürzel: Euro-Börse (Xetra zuerst), sonst die erste gefundene Börse (wird umgerechnet)
+  function pickListing(json) {
+    var q = ((json && json.quotes) || []).filter(function (x) { return x && x.symbol; });
+    if (!q.length) return null;
+    var best = q.map(function (x, i) { return { s: x.symbol, r: eurRank(x.symbol), i: i }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; })[0];
+    return best.s;
+  }
+  function chartInfo(json) {
+    var r = json && json.chart && json.chart.result && json.chart.result[0]; if (!r || !r.meta) return null;
+    return { symbol: r.meta.symbol, currency: r.meta.currency, price: r.meta.regularMarketPrice, exchange: r.meta.fullExchangeName || r.meta.exchangeName || '' };
+  }
+  // Untereinheiten (Pence usw.) → Hauptwährung
+  function normCur(c) { return c === 'GBp' || c === 'GBX' ? 'GBP' : c === 'ZAc' ? 'ZAR' : c === 'ILA' ? 'ILS' : c; }
+  function minorFactor(c) { return c === 'GBp' || c === 'GBX' || c === 'ZAc' || c === 'ILA' ? 100 : 1; }
+  function fxSymbol(cur) { cur = normCur(cur); return !cur || cur === 'EUR' ? null : 'EUR' + cur + '=X'; }
+  // Kurs in Börsenwährung → Cent (EUR) je Stück. fx = Wert von 1 EUR in der Fremdwährung
+  function toEurCents(price, currency, fx) {
+    if (!(price > 0)) return null;
+    var p = price / minorFactor(currency);
+    if (normCur(currency) !== 'EUR') { if (!(fx > 0)) return null; p = p / fx; }
+    return Math.round(p * 100 * 10000) / 10000;
+  }
+  // Alle Kürzel, die beim Öffnen abgefragt werden (Wertpapiere + nötige Wechselkurse)
+  function quoteSymbols(state) {
+    var out = [];
+    state.positions.forEach(function (p) {
+      if (isCryptoPos(p) || !p.symbol) return;
+      if (out.indexOf(p.symbol) < 0) out.push(p.symbol);
+      var fx = fxSymbol(p.currency); if (fx && out.indexOf(fx) < 0) out.push(fx);
+    });
+    return out;
+  }
+  function cryptoCodes(state) {
+    var out = []; state.positions.forEach(function (p) { if (isCryptoPos(p) && p.isin && out.indexOf(p.isin) < 0) out.push(p.isin); }); return out;
+  }
+  // Antwort von /spark → { KÜRZEL: Kurs }
+  function sparkPrices(json) {
+    var out = {};
+    Object.keys(json || {}).forEach(function (k) {
+      var r = json[k]; if (!r) return;
+      var c = (r.close || []).filter(function (x) { return x != null; });
+      var v = c.length ? c[c.length - 1] : r.fulldayPrice;
+      if (v > 0) out[r.symbol || k] = v;
+    });
+    return out;
+  }
+  /* prices: { KÜRZEL: Kurs in Börsenwährung, 'EURUSD=X': 1.08, … }, crypto: { BTC: Kurs in EUR }.
+     Ergebnis: Anzahl aktualisiert + Namen ohne Kurs (behalten ihren alten Kurs). */
+  function applyLiveQuotes(state, prices, crypto, nowIso) {
+    var updated = 0, failed = [], date = nowIso.slice(0, 10);
+    state.positions.forEach(function (p) {
+      var c = null;
+      if (isCryptoPos(p)) { var v = crypto && crypto[p.isin]; c = v > 0 ? Math.round(v * 100 * 10000) / 10000 : null; }
+      else if (p.symbol) c = toEurCents(prices[p.symbol], p.currency, prices[fxSymbol(p.currency)]);
+      else return; // noch kein Kürzel zugeordnet
+      if (c) { if (p.price !== c || p.priceDate !== date) { p.price = c; p.priceDate = date; } p.priceSource = 'live'; updated++; }
+      else failed.push(p.name || p.isin);
+    });
+    state.meta.quotesAt = nowIso;
+    return { updated: updated, failed: failed };
+  }
+  function unmappedPositions(state) { return state.positions.filter(function (p) { return !isCryptoPos(p) && !p.symbol; }); }
+
+  // ---------------------------------------------------------------- Sparplan (Entscheidung 13.12.2026)
+  /* Je Position ein Betrag pro Monat (planAmount, Cent), je Depotkonto der Ausführungstag (planDay) und ab wann (planStart).
+     Am Ausführungstag: Stück += Betrag / aktueller Kurs (Schätzung), Einstandskurs als gleitender Durchschnitt,
+     Depot-Guthaben −Summe. Der monatliche PDF-/CSV-Abgleich übernimmt danach die exakten Werte. */
+  function planTotal(state, accountId) {
+    return depotPositions(state, accountId).reduce(function (s, p) { return s + (p.planAmount > 0 ? p.planAmount : 0); }, 0);
+  }
+  function runSavingsPlan(state, today) {
+    var done = [], m = monthOf(today), td = parseDate(today);
+    state.accounts.filter(function (a) { return a.type === 'depot' && a.planDay > 0 && !a.archived; }).forEach(function (a) {
+      if (a.planStart && m < a.planStart) return;
+      var day = Math.min(a.planDay, daysInMonth(td.y, td.m)); if (td.d < day) return;
+      var txId = 'tx_plan_' + a.id + '_' + m;
+      if (byId(state.transactions, txId) || isDeleted(state, 'transactions', txId)) return; // schon ausgeführt (auch auf dem anderen Gerät)
+      var total = 0;
+      depotPositions(state, a.id).forEach(function (p) {
+        if (!(p.planAmount > 0) || p.planLast === m || !(p.price > 0)) return;
+        var add = p.planAmount / p.price, cost = p.qty * (p.buyPrice || 0) + p.planAmount;
+        p.qty = +(p.qty + add).toFixed(6); p.buyPrice = Math.round(cost / p.qty * 100) / 100; p.planLast = m;
+        total += p.planAmount; done.push({ positionId: p.id, name: p.name, amount: p.planAmount, qty: +add.toFixed(6) });
+      });
+      if (total) addTransaction(state, { id: txId, type: 'korrektur', accountId: a.id, amount: -total, date: fmtDate(td.y, td.m, day), note: 'Sparplan (geschätzt)' });
+    });
+    return done;
   }
 
   // ---------------------------------------------------------------- Ziele
@@ -938,6 +1049,70 @@ nav.tabs button.wide{display:none}
     return rec;
   }
 
+  // ---------------------------------------------------------------- Umverteilung (Entscheidungen 13.12.2026)
+  /* Stufe 1 – Tilgung beendet: frei gewordene Rate → Budget-Konten zurück auf die Summe ihrer Kategorie-Budgets
+     (z. B. Spaßkonto), Rest in den Notgroschen.
+     Stufe 2 – Notgroschen erreicht: dessen Rate → Rücklagen/Wohnung nach Zielbetrag + Zieljahr (benötigte Rate);
+     fehlen Ziele, erst Rücklagen bis zum Ziel, dann Wohnung. Die App schlägt vor, Nico bestätigt. */
+  function goalOfType(state, type) { return state.goals.filter(function (g) { return g.type === type; })[0] || null; }
+  function orderInto(state, accountId) {
+    return state.standingOrders.filter(function (so) { return so.active && so.toAccountId === accountId && so.fromAccountId; })[0] || null;
+  }
+  function splitToGoals(state, amount, today) {
+    var r = goalOfType(state, 'ruecklagen'), w = goalOfType(state, 'wohnung');
+    var sr = r && goalStatus(state, r, today), sw = w && goalStatus(state, w, today);
+    var accR = r && r.accountIds && r.accountIds[0], accW = w && w.accountIds && w.accountIds[0];
+    var open = function (g, st) { return g && st && !st.unset && !st.reached; };
+    if (open(r, sr) && open(w, sw) && r.targetYear && w.targetYear) {
+      var nR = Math.max(0, (sr.requiredRate || 0) - sr.monthlyRate), nW = Math.max(0, (sw.requiredRate || 0) - sw.monthlyRate);
+      if (!(nR + nW)) { nR = sr.remaining; nW = sw.remaining; }
+      var aR = Math.round(amount * nR / (nR + nW));
+      return [{ accountId: accR, amount: aR, reason: 'nach Zielen' }, { accountId: accW, amount: amount - aR, reason: 'nach Zielen' }].filter(function (x) { return x.amount > 0; });
+    }
+    if (r && (!sr || sr.unset || !sr.reached)) return [{ accountId: accR, amount: amount, reason: 'erst Rücklagen' }];
+    return accW ? [{ accountId: accW, amount: amount, reason: 'Wohnung' }] : [];
+  }
+  function reallocationProposal(state, today) {
+    var paid = state.standingOrders.filter(function (so) { return so.untilPaidOff && so.paidOffAt && !so.reallocated; })[0];
+    var changes = [], free;
+    if (paid) {
+      free = paid.amount;
+      state.accounts.filter(function (a) { return a.type === 'budget' && !a.archived; }).forEach(function (a) {
+        var need = state.categories.filter(function (c) { return c.kind === 'variabel' && c.accountId === a.id; }).reduce(function (s2, c) { return s2 + (c.budget || 0); }, 0);
+        var so = orderInto(state, a.id); if (!so || so.amount >= need || free <= 0) return;
+        var add = Math.min(need - so.amount, free); free -= add;
+        changes.push({ soId: so.id, accountId: a.id, from: so.amount, to: so.amount + add });
+      });
+      var em = emergencyAccount(state), eso = em && orderInto(state, em);
+      if (free > 0 && em) { changes.push({ soId: eso ? eso.id : null, accountId: em, from: eso ? eso.amount : 0, to: (eso ? eso.amount : 0) + free }); free = 0; }
+      return { kind: 'tilgung', sourceId: paid.id, freed: paid.amount, fromAccountId: paid.fromAccountId, day: paid.day, changes: changes };
+    }
+    var gN = goalOfType(state, 'notgroschen'), em2 = emergencyAccount(state), eso2 = em2 && orderInto(state, em2);
+    if (gN && eso2 && eso2.amount > 1 && !eso2.reallocated) {
+      var st = goalStatus(state, gN, today);
+      if (st.reached && !st.unset) {
+        changes.push({ soId: eso2.id, accountId: em2, from: eso2.amount, to: 0 });
+        splitToGoals(state, eso2.amount, today).forEach(function (x) {
+          var so = orderInto(state, x.accountId);
+          changes.push({ soId: so ? so.id : null, accountId: x.accountId, from: so ? so.amount : 0, to: (so ? so.amount : 0) + x.amount, reason: x.reason });
+        });
+        return { kind: 'notgroschen', sourceId: eso2.id, freed: eso2.amount, fromAccountId: eso2.fromAccountId, day: eso2.day, changes: changes };
+      }
+    }
+    return null;
+  }
+  function applyReallocation(state, prop, today) {
+    prop.changes.forEach(function (c) {
+      var so = c.soId && byId(state.standingOrders, c.soId);
+      if (so) { if (c.to > 0) so.amount = c.to; else { so.active = false; so.reallocated = true; } }
+      else if (c.to > 0) {
+        var a = byId(state.accounts, c.accountId);
+        upsertStandingOrder(state, { name: a ? a.name : 'Sparen', amount: c.to, fromAccountId: prop.fromAccountId, toAccountId: c.accountId, rhythm: 'monatlich', day: prop.day || 1, startMonth: addMonths(monthOf(today), 1) }, today);
+      }
+    });
+    var src = byId(state.standingOrders, prop.sourceId); if (src) src.reallocated = true;
+  }
+
   // ---------------------------------------------------------------- Monatsabschluss
   // Abschluss gilt als verspätet, wenn er nach dem 1. des Folgemonats gemacht wird
   function isLateClosing(month, today) { return today > addMonths(month, 1) + '-01'; }
@@ -1037,6 +1212,10 @@ nav.tabs button.wide{display:none}
     recommendation: recommendation, monthClosing: monthClosing, dashboard: dashboard,
     parseTRCsv: parseTRCsv, parseTRStatement: parseTRStatement, buildDepotUpdate: buildDepotUpdate, applyDepotRow: applyDepotRow,
     trackChanges: trackChanges, mergeStates: mergeStates, isPaused: isPaused, pauseClosingReminder: pauseClosingReminder,
+    isIsin: isIsin, isCryptoPos: isCryptoPos, quoteSearchUrl: quoteSearchUrl, quoteChartUrl: quoteChartUrl, quoteSparkUrl: quoteSparkUrl, cryptoUrl: cryptoUrl,
+    pickListing: pickListing, chartInfo: chartInfo, toEurCents: toEurCents, fxSymbol: fxSymbol, quoteSymbols: quoteSymbols, cryptoCodes: cryptoCodes, sparkPrices: sparkPrices,
+    applyLiveQuotes: applyLiveQuotes, unmappedPositions: unmappedPositions, planTotal: planTotal, runSavingsPlan: runSavingsPlan,
+    splitToGoals: splitToGoals, reallocationProposal: reallocationProposal, applyReallocation: applyReallocation,
     monthEnd: monthEnd, isClosed: isClosed, isLateClosing: isLateClosing, closingReminder: closingReminder, openClosings: openClosings, leftoverTransfers: leftoverTransfers
   };
 });
@@ -1237,6 +1416,7 @@ function init() {
   qe.accountId = S.meta.defaultAccountId;
   view = WIDE.matches ? 'dashboard' : 'eingabe';
   render();
+  refreshQuotes();
   var rem = F.closingReminder(S, today());
   if (rem && rem.kind === 'nachfrage' && S.meta.lastClosingPrompt !== today()) {
     S.meta.lastClosingPrompt = today(); save();
@@ -1287,6 +1467,50 @@ function renderBalanceStep() {
     qe.accountId = S.meta.defaultAccountId; view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); window.scrollTo(0, 0);
     toast('Eingerichtet ✓');
   };
+}
+
+// ---------------------------------------------------------------- Live-Kurse (einmal beim Öffnen) + Sparplan
+function fetchJSON(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }); }
+var quoteState = { running: false, last: null };
+function refreshQuotes() {
+  if (!S || !S.positions.length || quoteState.running) { if (S) { F.runSavingsPlan(S, today()); save(); } return Promise.resolve(); }
+  quoteState.running = true;
+  var syms = F.quoteSymbols(S), chunks = [];
+  for (var i = 0; i < syms.length; i += 20) chunks.push(syms.slice(i, i + 20));
+  var pY = Promise.all(chunks.map(function (c) { return fetchJSON(F.quoteSparkUrl(c)).then(F.sparkPrices).catch(function () { return {}; }); }))
+    .then(function (arr) { return arr.reduce(function (o, x) { return Object.assign(o, x); }, {}); });
+  var pC = Promise.all(F.cryptoCodes(S).map(function (c) { return fetchJSON(F.cryptoUrl(c)).then(function (j) { return [c, +j.data.amount]; }).catch(function () { return [c, null]; }); }));
+  return Promise.all([pY, pC]).then(function (res) {
+    var cm = {}; res[1].forEach(function (x) { if (x[1] > 0) cm[x[0]] = x[1]; });
+    quoteState.last = F.applyLiveQuotes(S, res[0], cm, new Date().toISOString());
+    var plan = F.runSavingsPlan(S, today());
+    save(); quoteState.running = false;
+    if (plan.length) toast('Sparplan ausgeführt (geschätzt): ' + plan.length + ' Positionen');
+    // nur Ansichten neu zeichnen, in denen gerade nichts eingetippt wird
+    if (!$('#sheetWrap').classList.contains('open') && (view === 'dashboard' || view === 'bilanz')) render();
+  }).catch(function () { quoteState.running = false; });
+}
+function quoteLabel() {
+  if (!S.meta.quotesAt) return 'Kurse aus PDF/Eingabe';
+  var d = new Date(S.meta.quotesAt);
+  return 'Kurse vom ' + d.toLocaleDateString('de-DE') + ', ' + d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr' +
+    (quoteState.last && quoteState.last.failed.length ? ' · ohne Live-Kurs: ' + quoteState.last.failed.length : '');
+}
+
+// ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
+function changelogHtml() {
+  var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
+  blocks.forEach(function (b) {
+    b.split('\n').forEach(function (l) {
+      if (/^## /.test(l)) { if (open) { out += '</ul>'; open = false; } out += '<b>' + esc(l.slice(3)) + '</b>'; }
+      else if (/^### /.test(l)) { if (open) { out += '</ul>'; open = false; } out += '<div class="muted" style="margin-top:6px">' + esc(l.slice(4)) + '</div>'; }
+      else if (/^- /.test(l)) { if (!open) { out += '<ul style="margin:4px 0 10px;padding-left:18px">'; open = true; } out += '<li>' + esc(l.slice(2)) + '</li>'; }
+    });
+    if (open) { out += '</ul>'; open = false; }
+  });
+  return out || '<span class="muted">Keine Einträge</span>';
 }
 
 // ---------------------------------------------------------------- Rendering
@@ -1424,14 +1648,19 @@ function renderBilanz() {
   S.accounts.filter(function (da) { return da.type === 'depot' && !da.archived; }).forEach(function (da) {
   var dps = F.depotPositions(S, da.id);
   var tot = dps.reduce(function (s, p) { var x = F.positionPL(p); s.v += x.value; s.c += x.cost; return s; }, { v: 0, c: 0 });
-  h += '<h2>' + esc(da.name) + ' · Positionen</h2><div class="card" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Name</th><th>ISIN</th><th class="n">Stück</th><th class="n">Einstand</th><th class="n">Kurs</th><th class="n">Wert</th><th class="n">G/V €</th><th class="n">G/V %</th></tr></thead><tbody>' +
+  var unm = dps.filter(function (p) { return !F.isCryptoPos(p) && !p.symbol; }).length;
+  h += '<h2>' + esc(da.name) + ' · Positionen</h2><p class="small muted" style="margin:-4px 0 8px">' + esc(quoteLabel()) + (da.planDay ? ' · Sparplan ' + eur(F.planTotal(S, da.id)) + ' am ' + da.planDay + '.' : '') + '</p>' +
+    (unm ? '<div class="banner y">🔎 ' + unm + ' Position' + (unm > 1 ? 'en haben' : ' hat') + ' noch kein Kurs-Kürzel.<button data-act="mapSyms" data-dep="' + da.id + '">Zuordnen</button></div>' : '') +
+    '<div class="card" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Name</th><th>ISIN</th><th class="n">Stück</th><th class="n">Einstand</th><th class="n">Kurs</th><th class="n">Wert</th><th class="n">G/V €</th><th class="n">G/V %</th></tr></thead><tbody>' +
     (dps.length ? dps.map(function (p) {
       var x = F.positionPL(p);
-      return '<tr class="click" data-pos="' + p.id + '"><td>' + esc(p.name) + '</td><td class="small">' + esc(p.isin) + '</td><td class="n">' + String(p.qty).replace('.', ',') + '</td><td class="n">' + eur(p.buyPrice) + '</td><td class="n">' + eur(p.price) + (p.priceDate ? '<div class="small muted">' + shortDate(p.priceDate) + '</div>' : '') + '</td><td class="n">' + eur(x.value) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + signEur(x.pl) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + pct(x.plPct) + '</td></tr>';
+      var src = F.isCryptoPos(p) ? 'Krypto · Coinbase' : p.symbol ? esc(p.symbol) + (p.priceSource === 'live' ? ' · live' : '') : '<span class="warn">kein Kürzel</span>';
+      return '<tr class="click" data-pos="' + p.id + '"><td>' + esc(p.name) + '<div class="small muted">' + src + (p.planAmount > 0 ? ' · Sparplan ' + eur(p.planAmount) : '') + '</div></td><td class="small">' + esc(p.isin) + '</td><td class="n">' + String(p.qty).replace('.', ',') + '</td><td class="n">' + eur(p.buyPrice) + '</td><td class="n">' + eur(p.price) + (p.priceDate ? '<div class="small muted">' + shortDate(p.priceDate) + '</div>' : '') + '</td><td class="n">' + eur(x.value) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + signEur(x.pl) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + pct(x.plPct) + '</td></tr>';
     }).join('') : '<tr><td colspan="8" class="muted">Noch keine Positionen</td></tr>') +
     '<tr class="sum"><td colspan="5">Summe</td><td class="n">' + eur(tot.v) + '</td><td class="n ' + (tot.v - tot.c < 0 ? 'neg' : 'pos') + '">' + signEur(tot.v - tot.c) + '</td><td class="n">' + pct(tot.c ? (tot.v - tot.c) / tot.c * 100 : null) + '</td></tr></tbody></table></div>' +
     (da.id === 'acc_depot' ? '<button class="btn" data-act="depotImport" data-dep="' + da.id + '">📥 Depot aktualisieren (Trade-Republic-CSV / PDF)</button>' : '') +
-    '<div class="grid2"><button class="btn sec" data-act="newPos" data-dep="' + da.id + '">+ Position</button><button class="btn sec" data-act="reconcile" data-dep="' + da.id + '">Manueller Abgleich</button></div>';
+    '<div class="grid2"><button class="btn sec" data-act="newPos" data-dep="' + da.id + '">+ Position</button><button class="btn sec" data-act="reconcile" data-dep="' + da.id + '">Manueller Abgleich</button>' +
+    '<button class="btn sec" data-act="mapSyms" data-dep="' + da.id + '">Kurs-Kürzel</button><button class="btn sec" data-act="plan" data-dep="' + da.id + '">Sparplan</button></div>';
   });
   // Snapshot-Tabelle
   h += '<h2>Monats-Snapshots</h2><div class="card"><table class="tbl"><thead><tr><th>Monat</th><th class="n">Vermögen</th><th class="n">Schulden</th><th class="n">Netto</th><th></th></tr></thead><tbody>' +
@@ -1444,16 +1673,92 @@ function posSheet(id, depId) {
   openSheet('<h3>' + (id ? 'Position bearbeiten' : 'Neue Position') + '</h3><p class="muted small">' + esc(acc(p.accountId || 'acc_depot').name) + '</p><label class="f">Name</label><input id="pName" value="' + esc(p.name) + '"><label class="f">ISIN</label><input id="pIsin" value="' + esc(p.isin) + '" autocapitalize="characters">' +
     '<div class="grid2"><div><label class="f">Stückzahl</label><input id="pQty" inputmode="decimal" value="' + String(p.qty).replace('.', ',') + '"></div><div><label class="f">Einstandskurs (€/Stück)</label><input id="pBuy" inputmode="decimal" value="' + centsToInput(p.buyPrice) + '"></div></div>' +
     '<label class="f">Aktueller Kurs (€/Stück)</label><input id="pPrice" inputmode="decimal" value="' + centsToInput(p.price) + '">' +
+    '<div class="grid2"><div><label class="f">Kurs-Kürzel (Yahoo)</label><input id="pSym" value="' + esc(p.symbol || '') + '" autocapitalize="characters" placeholder="z. B. EUNL.DE"></div><div><label class="f">Sparplan (€/Monat)</label><input id="pPlan" inputmode="decimal" value="' + centsToInput(p.planAmount || 0) + '"></div></div>' +
     '<button class="btn" id="pOk">Speichern</button>' + (id ? '<button class="btn danger" id="pDel">Löschen</button>' : '') + '<button class="btn sec" id="pNo">Abbrechen</button>', function (el) {
     el.querySelector('#pNo').onclick = closeSheet;
     el.querySelector('#pOk').onclick = function () {
       var qty = Number(el.querySelector('#pQty').value.replace(',', '.')), buy = parseAmount(el.querySelector('#pBuy').value), pr = parseAmount(el.querySelector('#pPrice').value);
       if (!el.querySelector('#pName').value.trim() || !(qty >= 0) || isNaN(buy) || isNaN(pr)) { toast('Angaben prüfen'); return; }
-      var upd = { accountId: p.accountId || 'acc_depot', name: el.querySelector('#pName').value.trim(), isin: el.querySelector('#pIsin').value.trim().toUpperCase(), qty: qty, buyPrice: buy, price: pr, priceDate: today() };
-      if (id) upd.id = id; F.upsertPosition(S, upd);
-      save(); closeSheet(); render(); toast('Gespeichert ✓');
+      var plan = parseAmount(el.querySelector('#pPlan').value || '0'), sym = el.querySelector('#pSym').value.trim().toUpperCase();
+      if (isNaN(plan) || plan < 0) { toast('Sparplan-Betrag prüfen'); return; }
+      var upd = { accountId: p.accountId || 'acc_depot', name: el.querySelector('#pName').value.trim(), isin: el.querySelector('#pIsin').value.trim().toUpperCase(), qty: qty, buyPrice: buy, planAmount: plan };
+      if (!id || Math.abs(pr - Math.round(p.price)) >= 1) { upd.price = pr; upd.priceDate = today(); upd.priceSource = 'manuell'; }
+      var symChanged = sym !== (p.symbol || '');
+      if (id) upd.id = id; var saved = F.upsertPosition(S, upd);
+      function done() { save(); closeSheet(); render(); toast('Gespeichert ✓'); }
+      if (!symChanged) return done();
+      if (!sym) { delete saved.symbol; delete saved.currency; return done(); }
+      fetchJSON(F.quoteChartUrl(sym)).then(F.chartInfo).then(function (ci) {
+        if (!ci) throw new Error('x'); saved.symbol = sym; saved.currency = ci.currency; done(); refreshQuotes();
+      }).catch(function () { toast('Kürzel ' + sym + ' nicht gefunden'); });
     };
     if (id) el.querySelector('#pDel').onclick = function () { confirmSheet('Position löschen?', esc(p.name), 'Löschen', true, function () { S.positions = S.positions.filter(function (x) { return x.id !== id; }); save(); render(); }); };
+  });
+}
+// Kurs-Kürzel zuordnen: Vorschlag je ISIN (Euro-Börse bevorzugt), einmal bestätigen
+function mapSymbolsSheet(depId) {
+  depId = depId || 'acc_depot';
+  var dps = F.depotPositions(S, depId).filter(function (p) { return !F.isCryptoPos(p); });
+  var rows = dps.map(function (p) {
+    return '<tr><td>' + esc(p.name) + '<div class="small muted">' + esc(p.isin) + '</div></td><td><input data-sym="' + p.id + '" value="' + esc(p.symbol || '') + '" autocapitalize="characters" placeholder="Kürzel"><div class="small muted" data-symi="' + p.id + '">' + (p.currency ? esc(p.currency) : '') + '</div></td></tr>';
+  }).join('');
+  openSheet('<h3>Kurs-Kürzel · ' + esc(acc(depId).name) + '</h3><p class="muted small">Die App sucht für jede ISIN ein Kürzel bei Yahoo, bevorzugt an Xetra bzw. einer Euro-Börse. Gibt es nur eine Börse in Fremdwährung, rechnet sie den Kurs mit dem Tageswechselkurs in Euro um. Prüfe die Liste und tippe dann auf „Übernehmen“. Krypto braucht kein Kürzel.</p>' +
+    '<button class="btn sec" id="mSearch">Vorschläge suchen</button><div id="mInfo" class="small muted"></div>' +
+    '<table class="tbl"><tbody>' + (rows || '<tr><td class="muted">Keine Wertpapiere</td></tr>') + '</tbody></table>' +
+    '<button class="btn" id="mOk">Übernehmen</button><button class="btn sec" id="mNo">Abbrechen</button>', function (el) {
+    var info = {}; // Kürzel → Währung/Börse aus der Prüfung
+    el.querySelector('#mNo').onclick = closeSheet;
+    function check(sym) { return info[sym] ? Promise.resolve(info[sym]) : fetchJSON(F.quoteChartUrl(sym)).then(F.chartInfo).then(function (ci) { if (ci) info[sym] = ci; return ci; }); }
+    el.querySelector('#mSearch').onclick = function () {
+      var todo = dps.filter(function (p) { return !el.querySelector('[data-sym="' + p.id + '"]').value.trim(); }), n = 0;
+      el.querySelector('#mInfo').textContent = 'Suche ' + todo.length + ' Kürzel …';
+      var queue = todo.slice();
+      function next() {
+        var p = queue.shift(); if (!p) return Promise.resolve();
+        return fetchJSON(F.quoteSearchUrl(p.isin)).then(F.pickListing).then(function (sym) {
+          if (!sym) throw new Error('x');
+          return check(sym).then(function (ci) {
+            el.querySelector('[data-sym="' + p.id + '"]').value = sym; n++;
+            el.querySelector('[data-symi="' + p.id + '"]').textContent = ci ? ci.currency + ' · ' + ci.exchange + (ci.currency === 'EUR' ? '' : ' (wird umgerechnet)') : '';
+          });
+        }).catch(function () { el.querySelector('[data-symi="' + p.id + '"]').innerHTML = '<span class="warn">nicht gefunden – bitte selbst eintragen</span>'; }).then(next);
+      }
+      Promise.all([next(), next(), next()]).then(function () { el.querySelector('#mInfo').textContent = n + ' von ' + todo.length + ' gefunden.'; });
+    };
+    el.querySelector('#mOk').onclick = function () {
+      var jobs = dps.map(function (p) {
+        var sym = el.querySelector('[data-sym="' + p.id + '"]').value.trim().toUpperCase();
+        if (!sym) { delete p.symbol; delete p.currency; return Promise.resolve(true); }
+        if (sym === p.symbol && p.currency) return Promise.resolve(true);
+        return check(sym).then(function (ci) { if (!ci) return false; p.symbol = sym; p.currency = ci.currency; return true; }).catch(function () { return false; });
+      });
+      Promise.all(jobs).then(function (ok) {
+        var bad = ok.filter(function (x) { return !x; }).length;
+        save(); closeSheet(); render(); refreshQuotes();
+        toast(bad ? bad + ' Kürzel nicht gefunden – bitte prüfen' : 'Kürzel gespeichert ✓');
+      });
+    };
+  });
+}
+// Sparplan: Betrag je Wertpapier, Ausführungstag, ab Monat
+function planSheet(depId) {
+  depId = depId || 'acc_depot'; var a = acc(depId), dps = F.depotPositions(S, depId);
+  var rows = dps.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td><input data-plan="' + p.id + '" inputmode="decimal" value="' + centsToInput(p.planAmount || 0) + '" placeholder="0"></td></tr>'; }).join('');
+  openSheet('<h3>Sparplan · ' + esc(a.name) + '</h3><p class="muted small">Am Ausführungstag rechnet die App Betrag ÷ aktueller Kurs und schreibt die Stück dazu (Schätzung). Der monatliche PDF-Abgleich übernimmt die exakten Werte.</p>' +
+    '<div class="grid2"><div><label class="f">Ausführungstag</label><input id="plDay" inputmode="numeric" value="' + (a.planDay || '') + '" placeholder="z. B. 2"></div><div><label class="f">Ab Monat</label><input id="plStart" type="month" value="' + (a.planStart || U.monthOf(today())) + '"></div></div>' +
+    '<table class="tbl"><thead><tr><th>Wertpapier</th><th>€ / Monat</th></tr></thead><tbody>' + (rows || '<tr><td colspan="2" class="muted">Noch keine Positionen – zuerst das Depot einlesen.</td></tr>') + '</tbody></table>' +
+    '<p class="row"><b>Summe</b><b class="num" id="plSum"></b></p><button class="btn" id="plOk">Speichern</button><button class="btn sec" id="plNo">Abbrechen</button>', function (el) {
+    function sum() { var t = 0; el.querySelectorAll('[data-plan]').forEach(function (i) { var v = parseAmount(i.value || '0'); if (!isNaN(v)) t += v; }); el.querySelector('#plSum').textContent = eur(t); }
+    el.querySelectorAll('[data-plan]').forEach(function (i) { i.oninput = sum; }); sum();
+    el.querySelector('#plNo').onclick = closeSheet;
+    el.querySelector('#plOk').onclick = function () {
+      var day = parseInt(el.querySelector('#plDay').value, 10), vals = {}, bad = false;
+      el.querySelectorAll('[data-plan]').forEach(function (i) { var v = parseAmount(i.value || '0'); if (isNaN(v) || v < 0) bad = true; vals[i.dataset.plan] = v; });
+      if (bad || (el.querySelector('#plDay').value && !(day >= 1 && day <= 28))) { toast('Angaben prüfen (Tag 1–28)'); return; }
+      var real = U.byId(S.accounts, depId); real.planDay = day || null; real.planStart = el.querySelector('#plStart').value || null;
+      dps.forEach(function (p) { p.planAmount = vals[p.id] || 0; });
+      save(); closeSheet(); render(); toast('Sparplan gespeichert ✓');
+    };
   });
 }
 // Depotabgleich: Werte aus dem Depotauszug je Position eintragen → Abweichungen → per Tap übernehmen
@@ -1564,6 +1869,10 @@ function renderAbschluss() {
   h += '<h2>Restbudget umbuchen</h2><div class="card">' + (lt.length ? '<p class="small muted" style="margin-top:0">Übriges Budget verfällt zum Monatswechsel. Überweise es in deiner Bank-App und hake hier ab, was eingetragen werden soll:</p>' + lt.map(function (x, i) {
     return '<label class="row" style="padding:8px 0"><span><input type="checkbox" data-lt="' + i + '" checked style="width:22px;height:22px;vertical-align:-5px"> ' + esc(acc(x.fromAccountId).name) + ' → ' + esc(acc(x.toAccountId).name) + '</span><b class="num">' + eur(x.amount) + '</b></label>';
   }).join('') : '<span class="muted">Kein Restbudget.</span>') + '</div>';
+  h += '<h2>Kontostände abgleichen</h2><div class="card"><p class="small muted" style="margin-top:0">Trag den echten Stand laut Bank ein. Abweichungen bucht die App beim Speichern als Korrektur (keine Ausgabe). Leer lassen = stimmt.</p><table class="tbl"><tbody>' +
+    S.accounts.filter(function (a) { return !a.archived; }).map(function (a) {
+      return '<tr><td>' + esc(a.name) + '<div class="small muted">App: ' + eur(F.accountBalance(S, a.id, t)) + (a.type === 'depot' ? ' (Guthaben)' : '') + '</div></td><td><input data-bal="' + a.id + '" inputmode="decimal" placeholder="' + centsToInput(F.accountBalance(S, a.id, t)) + '"></td></tr>';
+    }).join('') + '</tbody></table></div>';
   h += '<button class="btn" data-act="saveClosing" data-cm="' + m + '">' + (done ? 'Abschluss erneut speichern' : 'Abschluss speichern') + (F.isLateClosing(m, t) ? ' (verspätet)' : '') + '</button>';
   $('#app').innerHTML = h;
 }
@@ -1573,7 +1882,15 @@ function saveClosing(m) {
     if (!cb.checked) return; var x = lt[+cb.dataset.lt];
     F.transfer(S, x.fromAccountId, x.toAccountId, x.amount, t, 'Restbudget ' + monthName(m)); n++;
   });
+  var bad = [], k = 0;
+  document.querySelectorAll('[data-bal]').forEach(function (i) {
+    if (!i.value.trim()) return; var v = parseAmount(i.value.replace(/^−/, '-'));
+    if (isNaN(v)) { bad.push(acc(i.dataset.bal).name); return; }
+    if (v !== F.accountBalance(S, i.dataset.bal, t)) { F.setBalance(S, i.dataset.bal, v, t); k++; }
+  });
+  if (bad.length) { toast('Kontostand prüfen: ' + bad.join(', ')); return; }
   var r = F.monthClosing(S, m, t, true); save(); closeMonth = null; render();
+  if (k) setTimeout(function () { toast(k + ' Konto' + (k > 1 ? 'en' : '') + ' angeglichen (Korrektur)'); }, 2700);
   toast('Abschluss ' + monthName(m) + ' gespeichert' + (r.snapshot.late ? ' (verspätet)' : '') + (n ? ' · ' + n + ' Umbuchung' + (n > 1 ? 'en' : '') : ''));
 }
 
@@ -1584,6 +1901,11 @@ document.getElementById('tabs').addEventListener('click', function (e) {
 
 function banners() {
   var out = '', t = today();
+  var rp = F.reallocationProposal(S, t);
+  if (rp) out += '<div class="banner b">💡 ' + (rp.kind === 'tilgung' ? 'Kreditkarte getilgt: ' : 'Notgroschen erreicht: ') + eur(rp.freed) + ' pro Monat werden frei. Vorschlag: ' +
+    rp.changes.map(function (c) { return esc(acc(c.accountId).name) + ' ' + eur(c.from) + ' → ' + eur(c.to); }).join(', ') +
+    (rp.changes.some(function (c) { return U.byId(S.accounts, c.accountId) && U.byId(S.accounts, c.accountId).type === 'depot'; }) ? '. Danach den Sparplan beim Broker anpassen.' : '.') +
+    ' Daueraufträge in der Bank-App entsprechend ändern.<button data-act="realloc">Übernehmen</button></div>';
   if (F.exportDue(S, t)) out += '<div class="banner y">💾 ' + (S.meta.lastExport ? 'Letzter Export am ' + shortDate(S.meta.lastExport) : 'Noch kein Export') + ' – Zeit für ein Backup.<button data-act="export">Export</button></div>';
   return out;
 }
@@ -1878,7 +2200,8 @@ function renderMehr() {
   }).join('') + '</div><button class="btn sec" data-act="newCat">+ Kategorie</button>';
   var env = F.envelopeCheck(S, U.monthOf(t)).filter(function (e) { return !e.balanced; });
   env.forEach(function (e) { h += '<div class="banner y" style="margin-top:10px">⚖️ ' + esc(e.name) + ': Budgets ' + eur(e.budgets) + ' ≠ Zufluss ' + eur(e.funding) + '</div>'; });
-  h += '<h2>App</h2><div class="card small muted">Zum Homescreen: In Safari auf „Teilen“ → „Zum Home-Bildschirm“. Deine Daten bleiben nur auf diesem Gerät (localStorage).</div>' +
+  h += '<h2>Patch Notes</h2><div class="card small" id="notes">' + changelogHtml() + '</div>';
+  h += '<h2>App</h2><div class="card small muted">' + esc(APP_REVISION) + '<br>Zum Homescreen: In Safari auf „Teilen“ → „Zum Home-Bildschirm“. Deine Daten bleiben nur auf diesem Gerät (localStorage).</div>' +
     '<button class="btn danger" data-act="reset">Alle Daten löschen</button>';
   $('#app').innerHTML = h;
 }
@@ -1987,6 +2310,14 @@ document.getElementById('app').addEventListener('click', function (e) {
   if (d.act === 'newPos') return posSheet(null, d.dep);
   if (d.act === 'reconcile') return reconcileSheet(d.dep);
   if (d.act === 'depotImport') return depotImportSheet(d.dep);
+  if (d.act === 'mapSyms') return mapSymbolsSheet(d.dep);
+  if (d.act === 'plan') return planSheet(d.dep);
+  if (d.act === 'realloc') {
+    var rp = F.reallocationProposal(S, today()); if (!rp) return;
+    return confirmSheet('Umverteilung übernehmen?', rp.changes.map(function (c) { return esc(acc(c.accountId).name) + ': ' + eur(c.from) + ' → ' + eur(c.to); }).join('<br>') + '<br><br>Die Daueraufträge in der App werden angepasst. In der Bank-App musst du sie selbst ändern.', 'Übernehmen', false, function () {
+      F.applyReallocation(S, rp, today()); save(); render(); toast('Daueraufträge angepasst ✓');
+    });
+  }
   if (d.month) { hist.month = U.addMonths(hist.month || U.monthOf(today()), +d.month); return renderVerlauf(); }
   if (d.goal) return goalSheet(d.goal);
   if (d.goalActivate) { F.setActiveGoal(S, d.goalActivate); save(); render(); return toast('Aktives Ziel: ' + U.byId(S.goals, d.goalActivate).name); }

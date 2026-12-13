@@ -1,0 +1,35 @@
+# Patch Notes
+
+Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
+
+## Revision 2026-12-13
+
+### Depot
+- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.
+- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.
+- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.
+- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.
+- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.
+- Gewinn/Verlust je Position und Depot aus den Einstandskursen.
+
+### Ziele und Daueraufträge
+- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.
+- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.
+- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.
+
+### Monatsabschluss
+- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.
+
+### Früher am selben Tag
+- iPhone-Version auf GitHub Pages, Ersteinrichtung.
+- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.
+- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.
+- Sync zwischen Geräten per Export/Import mit Zusammenführen.
+- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.
+- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.
+- Patch Notes in der App unter „Mehr“.
+
+## Revision 2026-12-12
+
+- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.
+- Flussdiagramm der Geldflüsse.

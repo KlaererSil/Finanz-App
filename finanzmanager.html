@@ -1565,6 +1565,12 @@ function banners() {
 }
 
 // --- Schnelleingabe
+function recentTx(n) {
+  return S.transactions.filter(function (t) { return t.date <= today(); }).slice().sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    var ua = a.updatedAt || '', ub = b.updatedAt || ''; return ua < ub ? 1 : ua > ub ? -1 : 0;
+  }).slice(0, n);
+}
 function renderEingabe() {
   var t = today(), day = F.daySummary(S, t), gv = F.incomeStatement(S, U.monthOf(t));
   var accRow = day.perAccount.filter(function (a) { return a.accountId === qe.accountId; })[0];
@@ -1588,6 +1594,9 @@ function renderEingabe() {
       return '<button class="cat" data-cat="' + c.id + '"><span class="e">' + esc(c.icon) + '</span>' + esc(c.name) +
         '<span class="rest num">' + (c.soll ? 'noch ' + eur(c.rest) : '') + '</span><span class="bar ' + pctClass(c.pct) + '" style="width:' + p + '%"></span></button>';
     }).join('') + '</div>' +
+    (function () { var r = recentTx(10); return '<h2>Letzte Einträge</h2>' + (r.length ? '<div class="card list">' + r.map(function (t) {
+      return txRow(t).replace('<div class="muted small">', '<div class="muted small">' + esc(shortDate(t.date)) + ' · ');
+    }).join('') + '</div>' : '<div class="card empty">Noch keine Einträge.</div>'); })() +
     '';
 }
 function pressKey(k) {
@@ -1662,6 +1671,16 @@ function settleSheet(id) {
 }
 
 // --- Verlauf
+function txRow(t) {
+    var icon, title, sub, amt, cls = '';
+    if (t.type === 'ausgabe') { icon = cat(t.categoryId).icon; title = cat(t.categoryId).name; sub = acc(t.accountId).name; amt = '−' + eur(t.amount); }
+    else if (t.type === 'einnahme') { icon = cat(t.categoryId).icon; title = cat(t.categoryId).name; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'pos'; }
+    else if (t.type === 'umbuchung') { icon = '🔁'; title = 'Umbuchung'; sub = acc(t.accountId).name + ' → ' + acc(t.toAccountId).name; amt = eur(t.amount); cls = 'muted'; }
+    else if (t.type === 'erstattung') { icon = '↩️'; title = 'Erstattung'; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'muted'; }
+    else { icon = '🛠️'; title = 'Korrektur'; sub = acc(t.accountId).name; amt = (t.amount > 0 ? '+' : '−') + eur(Math.abs(t.amount)); cls = 'muted'; }
+    return '<button class="item" style="width:100%;text-align:left" data-tx="' + t.id + '"><span class="e">' + esc(icon) + '</span><div class="t"><div>' + esc(title) +
+      (t.reimbursable ? '<span class="tag y">erstattbar</span>' : '') + (t.standingOrderId ? '<span class="tag">Dauerauftrag</span>' : '') + '</div><div class="muted small">' + esc(t.note ? t.note + ' · ' + sub : sub) + '</div></div><span class="num ' + cls + '">' + amt + '</span></button>';
+}
 function renderVerlauf() {
   var m = hist.month || U.monthOf(today());
   var txs = S.transactions.filter(function (t) { return U.monthOf(t.date) === m; })
@@ -1671,14 +1690,7 @@ function renderVerlauf() {
   var lastDay = null, inner = '';
   txs.forEach(function (t) {
     if (t.date !== lastDay) { if (lastDay) inner += '</div>'; inner += '<div class="daysep">' + esc(dayName(t.date)) + '</div><div class="card list">'; lastDay = t.date; }
-    var icon, title, sub, amt, cls = '';
-    if (t.type === 'ausgabe') { icon = cat(t.categoryId).icon; title = cat(t.categoryId).name; sub = acc(t.accountId).name; amt = '−' + eur(t.amount); }
-    else if (t.type === 'einnahme') { icon = cat(t.categoryId).icon; title = cat(t.categoryId).name; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'pos'; }
-    else if (t.type === 'umbuchung') { icon = '🔁'; title = 'Umbuchung'; sub = acc(t.accountId).name + ' → ' + acc(t.toAccountId).name; amt = eur(t.amount); cls = 'muted'; }
-    else if (t.type === 'erstattung') { icon = '↩️'; title = 'Erstattung'; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'muted'; }
-    else { icon = '🛠️'; title = 'Korrektur'; sub = acc(t.accountId).name; amt = (t.amount > 0 ? '+' : '−') + eur(Math.abs(t.amount)); cls = 'muted'; }
-    inner += '<button class="item" style="width:100%;text-align:left" data-tx="' + t.id + '"><span class="e">' + esc(icon) + '</span><div class="t"><div>' + esc(title) +
-      (t.reimbursable ? '<span class="tag y">erstattbar</span>' : '') + (t.standingOrderId ? '<span class="tag">Dauerauftrag</span>' : '') + '</div><div class="muted small">' + esc(t.note ? t.note + ' · ' + sub : sub) + '</div></div><span class="num ' + cls + '">' + amt + '</span></button>';
+    inner += txRow(t);
   });
   if (lastDay) inner += '</div>';
   $('#app').innerHTML = h + inner;

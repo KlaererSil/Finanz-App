@@ -229,7 +229,7 @@ nav.tabs button.wide{display:none}
       schemaVersion: SCHEMA_VERSION,
       meta: { createdAt: today, lastExport: null, defaultAccountId: 'acc_alltag', activeGoalId: 'goal_debt', onboarded: false },
       accounts: accounts, categories: categories, standingOrders: [], transactions: [], claims: [],
-      positions: [], snapshots: [], monthClosings: [], goals: goals, deleted: []
+      positions: [], snapshots: [], monthClosings: [], goals: goals, deleted: [], depotHistory: []
     };
   }
 
@@ -240,11 +240,11 @@ nav.tabs button.wide{display:none}
     try { return migrate(JSON.parse(raw)); } catch (e) { return createSeed(today); }
   }
   function save(storage, state) { storage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-  function migrate(state) { if (!state.deleted) state.deleted = []; return state; }
+  function migrate(state) { if (!state.deleted) state.deleted = []; if (!state.depotHistory) state.depotHistory = []; return state; }
 
   // ---------------------------------------------------------------- Änderungen verfolgen & zusammenführen
   // Sammlungen mit Schlüssel; Snapshots/Abschlüsse sind je Monat eindeutig
-  var COLLECTIONS = { accounts: 'id', categories: 'id', standingOrders: 'id', transactions: 'id', claims: 'id', positions: 'id', goals: 'id', snapshots: 'month', monthClosings: 'month' };
+  var COLLECTIONS = { accounts: 'id', categories: 'id', standingOrders: 'id', transactions: 'id', claims: 'id', positions: 'id', goals: 'id', snapshots: 'month', monthClosings: 'month', depotHistory: 'id' };
   function keyOf(coll, r) { return r[COLLECTIONS[coll]]; }
   function isDeleted(state, coll, key) { return (state.deleted || []).some(function (d) { return d.coll === coll && d.key === key; }); }
   function stripStamp(r) { var c = {}; for (var k in r) if (k !== 'updatedAt') c[k] = r[k]; return JSON.stringify(c); }
@@ -291,6 +291,7 @@ nav.tabs button.wide{display:none}
       }).map(function (k) { return map[k]; });
     });
     out.snapshots.sort(function (a, b) { return a.month < b.month ? -1 : 1; });
+    out.depotHistory = (out.depotHistory || []).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     // Einstellungen: neuere gewinnen; Daueraufträge: spätester Lauf zählt (keine Doppelbuchung)
     if ((inc.meta.updatedAt || '') > (out.meta.updatedAt || '')) out.meta = Object.assign({}, inc.meta);
     out.meta.lastExport = [local.meta.lastExport, inc.meta.lastExport].filter(Boolean).sort().pop() || null;
@@ -839,6 +840,33 @@ nav.tabs button.wide{display:none}
   }
   function unmappedPositions(state) { return state.positions.filter(function (p) { return !isCryptoPos(p) && !p.symbol; }); }
 
+  // ---------------------------------------------------------------- Depotverlauf (13.12.2026)
+  /* Einmal am Tag (nach den Live-Kursen) je Depot: Kurswert der Wertpapiere und Einstand.
+     Ein Eintrag pro Depot und Tag, ein späterer Lauf am selben Tag überschreibt ihn. */
+  function recordDepotHistory(state, today) {
+    state.depotHistory = state.depotHistory || [];
+    var out = [];
+    state.accounts.filter(function (a) { return a.type === 'depot' && !a.archived; }).forEach(function (a) {
+      var ps = depotPositions(state, a.id); if (!ps.length) return;
+      var t = ps.reduce(function (s2, p) { var x = positionPL(p); s2.v += x.value; s2.c += x.cost; return s2; }, { v: 0, c: 0 });
+      var id = 'dh_' + a.id + '_' + today, ex = byId(state.depotHistory, id);
+      if (ex) { ex.value = t.v; ex.cost = t.c; out.push(ex); return; }
+      var e = { id: id, date: today, accountId: a.id, value: t.v, cost: t.c };
+      state.depotHistory.push(e); out.push(e);
+    });
+    state.depotHistory.sort(function (x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
+    return out;
+  }
+  // Verlauf für ein Depot oder (ohne accountId) alle zusammen: [{date, value, cost}]
+  function depotHistorySeries(state, accountId) {
+    var by = {};
+    (state.depotHistory || []).forEach(function (e) {
+      if (accountId && e.accountId !== accountId) return;
+      var d = by[e.date] = by[e.date] || { date: e.date, value: 0, cost: 0 }; d.value += e.value; d.cost += e.cost;
+    });
+    return Object.keys(by).sort().map(function (k) { return by[k]; });
+  }
+
   // ---------------------------------------------------------------- Sparplan (Entscheidung 13.12.2026)
   /* Je Position ein Betrag pro Monat (planAmount, Cent), je Depotkonto der Ausführungstag (planDay) und ab wann (planStart).
      Am Ausführungstag: Stück += Betrag / aktueller Kurs (Schätzung), Einstandskurs als gleitender Durchschnitt,
@@ -1214,7 +1242,7 @@ nav.tabs button.wide{display:none}
     trackChanges: trackChanges, mergeStates: mergeStates, isPaused: isPaused, pauseClosingReminder: pauseClosingReminder,
     isIsin: isIsin, isCryptoPos: isCryptoPos, quoteSearchUrl: quoteSearchUrl, quoteChartUrl: quoteChartUrl, quoteSparkUrl: quoteSparkUrl, cryptoUrl: cryptoUrl,
     pickListing: pickListing, chartInfo: chartInfo, toEurCents: toEurCents, fxSymbol: fxSymbol, quoteSymbols: quoteSymbols, cryptoCodes: cryptoCodes, sparkPrices: sparkPrices,
-    applyLiveQuotes: applyLiveQuotes, unmappedPositions: unmappedPositions, planTotal: planTotal, runSavingsPlan: runSavingsPlan,
+    applyLiveQuotes: applyLiveQuotes, recordDepotHistory: recordDepotHistory, depotHistorySeries: depotHistorySeries, unmappedPositions: unmappedPositions, planTotal: planTotal, runSavingsPlan: runSavingsPlan,
     splitToGoals: splitToGoals, reallocationProposal: reallocationProposal, applyReallocation: applyReallocation,
     monthEnd: monthEnd, isClosed: isClosed, isLateClosing: isLateClosing, closingReminder: closingReminder, openClosings: openClosings, leftoverTransfers: leftoverTransfers
   };
@@ -1483,6 +1511,7 @@ function refreshQuotes() {
   return Promise.all([pY, pC]).then(function (res) {
     var cm = {}; res[1].forEach(function (x) { if (x[1] > 0) cm[x[0]] = x[1]; });
     quoteState.last = F.applyLiveQuotes(S, res[0], cm, new Date().toISOString());
+    F.recordDepotHistory(S, today());
     var plan = F.runSavingsPlan(S, today());
     save(); quoteState.running = false;
     if (plan.length) toast('Sparplan ausgeführt (geschätzt): ' + plan.length + ' Positionen');
@@ -1498,7 +1527,7 @@ function quoteLabel() {
 }
 
 // ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
-var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
 var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
 function changelogHtml() {
   var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
@@ -1644,6 +1673,13 @@ function renderBilanz() {
     return '<tr><td>' + esc(a.name) + (a.type === 'giro' ? ' (Dispo)' : '') + '</td><td class="n neg">' + eur(a.value) + '</td></tr>';
   }).join('') : '<tr><td>Keine 🎉</td><td></td></tr>') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalLiabilities) + '</td></tr></tbody></table></div>' +
     '<h2>Forderungen</h2><div class="card"><table class="tbl"><tbody>' + (b.claims.length ? b.claims.map(function (c) { return '<tr><td>' + esc(c.description) + '<div class="small muted">' + shortDate(c.date) + '</div></td><td class="n">' + eur(c.amount) + '</td><td class="n"><button class="btn sm" data-settle="' + c.id + '">Erstattet</button></td></tr>'; }).join('') : '<tr><td>Keine offenen</td></tr>') + '</tbody></table></div></div></div>';
+  // Depotverlauf: Wert und Einstand je Tag (aufgezeichnet nach den Live-Kursen)
+  var deps = S.accounts.filter(function (da) { return da.type === 'depot' && !da.archived; });
+  if (deps.length) {
+    h += '<div class="card"><div class="row"><b>Depotverlauf</b><span class="small muted"><span style="color:#4f8cff">━</span> Wert · <span style="color:#b0b9c6">┅</span> Einstand</span></div>' +
+      '<div class="chips" style="margin:8px 0">' + [{ id: '', name: 'Alle Depots' }].concat(deps).map(function (da) { return '<button class="chip' + (depotChartAcc === da.id ? ' on' : '') + '" data-dchart="' + da.id + '">' + esc(da.name) + '</button>'; }).join('') + '</div>' +
+      '<canvas id="depChart" height="170"></canvas><div class="small muted" id="depInfo"></div></div>';
+  }
   // Depots (je Depotkonto eigene Positionen)
   S.accounts.filter(function (da) { return da.type === 'depot' && !da.archived; }).forEach(function (da) {
   var dps = F.depotPositions(S, da.id);
@@ -1667,6 +1703,39 @@ function renderBilanz() {
     (S.snapshots.length ? S.snapshots.slice().reverse().map(function (s) { return '<tr><td>' + esc(monthName(s.month)) + '</td><td class="n">' + eur(s.totalAssets) + '</td><td class="n">' + eur(s.totalLiabilities) + '</td><td class="n">' + eur(s.netWorth) + '</td><td class="small muted">' + (s.late ? 'verspätet nachgetragen' : '') + '</td></tr>'; }).join('') : '<tr><td colspan="5" class="muted">Noch kein Monatsabschluss</td></tr>') + '</tbody></table></div>';
   $('#app').innerHTML = h;
   drawNetWorthChart($('#nwChart'));
+  drawDepotChart($('#depChart'));
+}
+var depotChartAcc = '';
+function drawDepotChart(cv) {
+  if (!cv) return;
+  var ser = F.depotHistorySeries(S, depotChartAcc || null), info = $('#depInfo');
+  var dpr = window.devicePixelRatio || 1, W = cv.parentNode.clientWidth - 32, H = 170;
+  cv.style.width = W + 'px'; cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
+  var x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (!ser.length) { x.fillStyle = '#b0b9c6'; x.font = '13px -apple-system, sans-serif'; x.textAlign = 'center'; x.fillText('Noch kein Verlauf – die App zeichnet ab jetzt täglich beim Öffnen auf.', W / 2, H / 2); info.textContent = ''; return; }
+  var padL = 70, padR = 16, padT = 12, padB = 24;
+  var vals = []; ser.forEach(function (p) { vals.push(p.value, p.cost); });
+  var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals); if (mn === mx) { mx += 10000; mn = Math.max(0, mn - 10000); }
+  var X = function (i) { return ser.length === 1 ? (padL + W - padR) / 2 : padL + i * (W - padL - padR) / (ser.length - 1); };
+  var Y = function (v) { return padT + (mx - v) * (H - padT - padB) / (mx - mn); };
+  function lbl(d) { return shortDate(d).slice(0, 6) + d.slice(2, 4); }
+  function line(key, color, dash) {
+    x.strokeStyle = color; x.lineWidth = 2; x.setLineDash(dash || []); x.beginPath();
+    ser.forEach(function (p, i) { if (i) x.lineTo(X(i), Y(p[key])); else x.moveTo(X(i), Y(p[key])); }); x.stroke(); x.setLineDash([]);
+    if (ser.length === 1) { x.fillStyle = color; x.beginPath(); x.arc(X(0), Y(ser[0][key]), 4, 0, 7); x.fill(); }
+  }
+  function draw(hover) {
+    x.clearRect(0, 0, W, H); x.font = '11px -apple-system, sans-serif'; x.fillStyle = '#b0b9c6'; x.strokeStyle = '#364257'; x.lineWidth = 1;
+    [mx, (mx + mn) / 2, mn].forEach(function (v) { x.beginPath(); x.moveTo(padL, Y(v)); x.lineTo(W - padR, Y(v)); x.stroke(); x.textAlign = 'right'; x.fillText(eur(Math.round(v)).replace(',00', ''), padL - 8, Y(v) + 4); });
+    x.textAlign = 'left'; x.fillText(lbl(ser[0].date), padL, H - 6); if (ser.length > 1) { x.textAlign = 'right'; x.fillText(lbl(ser[ser.length - 1].date), W - padR, H - 6); }
+    line('cost', '#b0b9c6', [4, 4]); line('value', '#4f8cff');
+    var p = ser[hover == null ? ser.length - 1 : hover], pl = p.value - p.cost;
+    info.innerHTML = esc(shortDate(p.date)) + ': Wert <b style="color:var(--text)">' + eur(p.value) + '</b> · Einstand ' + eur(p.cost) + ' · <span class="' + (pl < 0 ? 'neg' : 'pos') + '">' + signEur(pl) + (p.cost ? ' (' + pct(pl / p.cost * 100) + ')' : '') + '</span>';
+    if (hover != null) { var hx = X(hover); x.strokeStyle = '#b0b9c6'; x.lineWidth = 1; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(hx, padT); x.lineTo(hx, H - padB); x.stroke(); x.setLineDash([]); }
+  }
+  function pick(e) { var r = cv.getBoundingClientRect(), cx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; var i = ser.length === 1 ? 0 : Math.round((cx - padL) / ((W - padL - padR) / (ser.length - 1))); draw(Math.max(0, Math.min(ser.length - 1, i))); }
+  cv.onmousemove = pick; cv.ontouchstart = pick; cv.ontouchmove = pick; cv.onmouseleave = function () { draw(null); };
+  draw(null);
 }
 function posSheet(id, depId) {
   var p = id ? U.byId(S.positions, id) : { accountId: depId || 'acc_depot', name: '', isin: '', qty: '', buyPrice: 0, price: 0 };
@@ -2310,6 +2379,7 @@ document.getElementById('app').addEventListener('click', function (e) {
   if (d.act === 'newPos') return posSheet(null, d.dep);
   if (d.act === 'reconcile') return reconcileSheet(d.dep);
   if (d.act === 'depotImport') return depotImportSheet(d.dep);
+  if (d.dchart != null) { depotChartAcc = d.dchart; return render(); }
   if (d.act === 'mapSyms') return mapSymbolsSheet(d.dep);
   if (d.act === 'plan') return planSheet(d.dep);
   if (d.act === 'realloc') {

@@ -54,6 +54,7 @@ Die Daueraufträge in der Bank-App änderst du selbst.
 - **Kurs-Kürzel:** Für jedes Wertpapier einmal zuordnen. Die App schlägt eins vor, Xetra bzw. eine Euro-Börse wird bevorzugt.
 - **Sparplan:** Hinterlege je Wertpapier einen Betrag, dazu den Ausführungstag und den Startmonat. Am Ausführungstag gilt: Stück += Betrag ÷ aktueller Kurs (geschätzt). Der Einstandskurs wird als gleitender Durchschnitt fortgeführt, das Guthaben sinkt um die Summe. Der Monatsabschluss mit PDF/CSV korrigiert die Werte.
 - **Gewinn/Verlust:** Kurswert minus Einstand, je Position und je Depot.
+- **Depotverlauf:** Nach den Live-Kursen speichert die App einmal am Tag je Depot Kurswert und Einstand (`depotHistory`, ein Eintrag pro Depot und Tag). Das Diagramm in der Bilanz zeigt beide Linien, pro Depot oder alle zusammen. Rückwirkende Werte gibt es nicht.
 
 ## Monatsabschluss
 

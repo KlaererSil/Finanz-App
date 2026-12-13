@@ -11,6 +11,7 @@ Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 - Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.
 - Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.
 - Gewinn/Verlust je Position und Depot aus den Einstandskursen.
+- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.
 
 ### Ziele und Daueraufträge
 - Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.

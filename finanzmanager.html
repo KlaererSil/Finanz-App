@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Finanzen">
+<meta name="theme-color" content="#0b0f17">
+<meta name="format-detection" content="telephone=no">
+<title>Finanzen</title>
+<link rel="apple-touch-icon" id="touchIcon">
+<link rel="manifest" id="manifestLink">
+<style>
+:root{
+  --bg:#0b0f17;--card:#141a24;--card2:#1b2330;--line:#253042;--text:#f3f4f6;--muted:#9aa4b2;
+  --accent:#4f8cff;--green:#22c55e;--yellow:#f5b70a;--red:#ef4444;--teal:#14b8a6;
+  --r:16px;--safe-b:env(safe-area-inset-bottom);--safe-t:env(safe-area-inset-top);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select,textarea{font:inherit;color:var(--text);background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;width:100%;font-size:17px}
+input:focus,select:focus{outline:2px solid var(--accent);border-color:transparent}
+.num{font-variant-numeric:tabular-nums}
+#app{max-width:560px;margin:0 auto;padding:calc(var(--safe-t) + 12px) 14px calc(96px + var(--safe-b))}
+h1{font-size:28px;margin:6px 0 14px;letter-spacing:-.02em}
+h2{font-size:17px;color:var(--muted);font-weight:600;margin:22px 0 10px;text-transform:uppercase;letter-spacing:.04em;font-size:13px}
+.card{background:var(--card);border-radius:var(--r);padding:14px 16px;margin-bottom:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.muted{color:var(--muted)} .small{font-size:13px} .big{font-size:30px;font-weight:700;letter-spacing:-.02em}
+.pos{color:var(--green)} .neg{color:var(--red)} .warn{color:var(--yellow)}
+.banner{border-radius:12px;padding:10px 14px;margin-bottom:10px;font-size:14px;display:flex;gap:10px;align-items:center}
+.banner.y{background:#3a2e07;color:#fde68a} .banner.r{background:#3b0d0d;color:#fecaca} .banner.b{background:#0f2546;color:#bfdbfe}
+.banner button{margin-left:auto;background:#ffffff1f;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:600;white-space:nowrap}
+/* Tab-Leiste */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#0b0f17ee;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:6px 4px calc(6px + var(--safe-b));z-index:20}
+nav.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:6px 0;min-height:54px}
+nav.tabs button .i{font-size:22px;line-height:1}
+nav.tabs button.on{color:var(--accent)}
+/* Schnelleingabe */
+.qe-top{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--muted);margin-bottom:4px}
+.amount{font-size:46px;font-weight:700;text-align:center;letter-spacing:-.03em;padding:2px 0 0;min-height:58px}
+.amount.zero{color:#4b5563}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:3px 0 5px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;white-space:nowrap;min-height:38px}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.chip.flag.on{background:var(--yellow);border-color:var(--yellow);color:#1f1300}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:4px 0 10px}
+.keypad button{background:var(--card2);border-radius:14px;height:48px;font-size:25px;font-weight:500}
+.keypad button:active{background:#2a3547}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cat{background:var(--card);border:1px solid var(--line);border-radius:16px;min-height:66px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12.5px;font-weight:600;line-height:1.15;text-align:center;position:relative;overflow:hidden}
+.cat .e{font-size:22px}
+.cat .rest{font-size:11px;font-weight:500;color:var(--muted)}
+.cat .bar{position:absolute;left:0;bottom:0;height:3px;background:var(--green)}
+.cat:active{transform:scale(.97);background:#1f2a3a}
+.disabled .cat{opacity:.55}
+/* Listen & Balken */
+.list .item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.list .item:last-child{border-bottom:0}
+.list .item .e{font-size:22px;width:30px;text-align:center}
+.list .item .t{flex:1;min-width:0} .list .item .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:8px;background:var(--card2);border-radius:99px;overflow:hidden;margin-top:6px}
+.bar>i{display:block;height:100%;border-radius:99px}
+.g{background:var(--green)} .y{background:var(--yellow)} .r{background:var(--red)}
+.btn{display:block;width:100%;background:var(--accent);color:#fff;font-weight:700;border-radius:14px;padding:15px;font-size:17px;text-align:center;margin-top:10px}
+.btn.sec{background:var(--card2);color:var(--text)} .btn.danger{background:#7f1d1d;color:#fecaca}
+.btn.sm{display:inline-block;width:auto;padding:8px 12px;font-size:14px;margin:0;border-radius:10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label.f{display:block;margin:12px 0 6px;font-size:13px;color:var(--muted)}
+.daysep{font-size:13px;color:var(--muted);margin:16px 0 4px;font-weight:600}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:6px;background:var(--card2);color:var(--muted);margin-left:6px;vertical-align:1px}
+.tag.y{background:#3a2e07;color:#fde68a}
+/* Sheet */
+#sheetWrap{position:fixed;inset:0;background:#000a;display:none;z-index:50;align-items:flex-end;justify-content:center}
+#sheetWrap.open{display:flex}
+#sheet{background:var(--card);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:10px 18px calc(18px + var(--safe-b));max-height:92vh;overflow-y:auto;animation:up .22s ease-out}
+#sheet .grab{width:40px;height:5px;background:var(--line);border-radius:9px;margin:0 auto 10px}
+#sheet h3{margin:4px 0 6px;font-size:20px}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+#toast{width:max-content;position:fixed;left:50%;bottom:calc(92px + var(--safe-b));transform:translateX(-50%) translateY(20px);background:#e5e7eb;color:#0b0f17;border-radius:14px;padding:12px 14px;font-size:15px;font-weight:600;display:flex;gap:14px;align-items:center;opacity:0;pointer-events:none;transition:.2s;z-index:60;max-width:92vw}
+#toast.show{opacity:1;transform:translateX(-50%);pointer-events:auto}
+#toast button{color:var(--accent);font-weight:700}
+.shake{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav class="tabs" id="tabs">
+  <button data-tab="eingabe"><span class="i">➕</span>Eingabe</button>
+  <button data-tab="monat"><span class="i">📊</span>Monat</button>
+  <button data-tab="verlauf"><span class="i">🧾</span>Verlauf</button>
+  <button data-tab="konten"><span class="i">🏦</span>Konten</button>
+  <button data-tab="mehr"><span class="i">⚙️</span>Mehr</button>
+</nav>
+<div id="sheetWrap"><div id="sheet"></div></div>
+<div id="toast"></div>
+<input type="file" id="importFile" accept="application/json,.json" hidden>
+
+<script>
+/*
+ * Finanzmanager – Kernlogik ("Backend")
+ * Reines Vanilla-JS, keine Abhängigkeiten, läuft im Browser (window.FinanzCore)
+ * und in Node (module.exports) für automatische Tests.
+ *
+ * Grundregeln:
+ *  - Alle Beträge in CENT (Ganzzahlen) → keine Rundungsfehler.
+ *  - Datum immer als 'YYYY-MM-DD', Monat als 'YYYY-MM'.
+ *  - Kontostände werden NICHT gespeichert, sondern aus Eröffnungssaldo + Buchungen berechnet.
+ *  - Funktionen bekommen "heute" als Parameter → testbar und deterministisch.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FinanzCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var SCHEMA_VERSION = 1;
+  var STORAGE_KEY = 'finanzmanager.v1';
+
+  // ---------------------------------------------------------------- Helfer
+  function eur(n) { return Math.round(n * 100); }                // 12.34 → 1234
+  function toEuro(c) { return c / 100; }
+  var _nf = typeof Intl !== 'undefined' ? new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
+  function fmt(c) { return (_nf ? _nf.format(c / 100) : (c / 100).toFixed(2)) + ' €'; } // 125266 → "1.252,66 €"
+  function uid(prefix) {
+    return (prefix || 'id') + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function parseDate(s) { var p = s.split('-'); return { y: +p[0], m: +p[1], d: +(p[2] || 1) }; }
+  function fmtDate(y, m, d) { return y + '-' + pad(m) + '-' + pad(d); }
+  function monthOf(date) { return date.slice(0, 7); }
+  function daysInMonth(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  function addMonths(month, n) {
+    var p = parseDate(month + '-01'); var idx = p.y * 12 + (p.m - 1) + n;
+    return Math.floor(idx / 12) + '-' + pad((idx % 12) + 1);
+  }
+  function monthDiff(a, b) { // b - a in Monaten
+    var pa = parseDate(a + '-01'), pb = parseDate(b + '-01');
+    return (pb.y - pa.y) * 12 + (pb.m - pa.m);
+  }
+  function daysBetween(a, b) {
+    var pa = parseDate(a), pb = parseDate(b);
+    return Math.round((Date.UTC(pb.y, pb.m - 1, pb.d) - Date.UTC(pa.y, pa.m - 1, pa.d)) / 86400000);
+  }
+  function todayISO() { var d = new Date(); return fmtDate(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
+
+  var RHYTHM_MONTHS = { monatlich: 1, quartalsweise: 3, jaehrlich: 12 };
+  var ACCOUNT_TYPES = ['giro', 'budget', 'sparen', 'depot', 'schulden'];
+  var TX_TYPES = ['ausgabe', 'einnahme', 'umbuchung', 'erstattung', 'korrektur'];
+
+  // ---------------------------------------------------------------- Leere Grundstruktur
+  // Enthält KEINE persönlichen Daten. Persönliche Startwerte kommen per Import (finanzen-start.json)
+  // oder werden bei der Ersteinrichtung eingetragen.
+  function createSeed(today) {
+    today = today || todayISO();
+    var accounts = [
+      { id: 'acc_giro', name: 'Girokonto', type: 'giro', opening: 0, interestRate: null },
+      { id: 'acc_alltag', name: 'Alltagskonto', type: 'budget', opening: 0 },
+      { id: 'acc_spass', name: 'Spaßkonto', type: 'budget', opening: 0 },
+      { id: 'acc_ruecklagen', name: 'Sparkonto (Rücklagen)', type: 'sparen', opening: 0 },
+      { id: 'acc_notgroschen', name: 'Sparkonto (Notgroschen)', type: 'sparen', opening: 0 },
+      { id: 'acc_depot', name: 'Depot', type: 'depot', opening: 0 },
+      { id: 'acc_kk', name: 'Kreditkarte', type: 'schulden', opening: 0, interestRate: null }
+    ].map(function (a) { a.openingDate = today; a.archived = false; return a; });
+    // kind: 'fix' (Fixkosten), 'variabel' (Sparpotenzial), 'einnahme'
+    var categories = [
+      { id: 'cat_lebensmittel', name: 'Lebensmittel', icon: '🛒', kind: 'variabel', accountId: 'acc_alltag' },
+      { id: 'cat_unterwegs', name: 'Essen unterwegs', icon: '🥐', kind: 'variabel', accountId: 'acc_alltag' },
+      { id: 'cat_restaurant', name: 'Restaurant & Bar', icon: '🍷', kind: 'variabel', accountId: 'acc_spass' },
+      { id: 'cat_mobil', name: 'Mobilität', icon: '🚆', kind: 'variabel', accountId: 'acc_alltag' },
+      { id: 'cat_shopping', name: 'Shopping & Haushalt', icon: '🛍️', kind: 'variabel', accountId: 'acc_alltag' },
+      { id: 'cat_freizeit', name: 'Freizeit & Hobby', icon: '🎾', kind: 'variabel', accountId: 'acc_spass' },
+      { id: 'cat_reisen', name: 'Reisen', icon: '✈️', kind: 'variabel', accountId: 'acc_spass' },
+      { id: 'cat_bargeld', name: 'Bargeld', icon: '💶', kind: 'variabel', accountId: 'acc_alltag' },
+      { id: 'cat_sonstiges', name: 'Sonstiges', icon: '📦', kind: 'variabel', accountId: 'acc_alltag' },
+      { id: 'cat_wohnen', name: 'Wohnen', icon: '🏠', kind: 'fix', accountId: 'acc_giro' },
+      { id: 'cat_vertraege', name: 'Verträge & Gebühren', icon: '📄', kind: 'fix', accountId: 'acc_giro' },
+      { id: 'cat_gehalt', name: 'Gehalt', icon: '💼', kind: 'einnahme' },
+      { id: 'cat_erstattung', name: 'Erstattungen', icon: '↩️', kind: 'einnahme' },
+      { id: 'cat_einnahme_sonst', name: 'Sonstige Einnahmen', icon: '➕', kind: 'einnahme' }
+    ].map(function (c) { if (c.kind !== 'einnahme') c.budget = 0; return c; });
+    var goals = [
+      { id: 'goal_debt', type: 'schuldenfrei', name: 'Schuldenfrei', order: 1, startDebt: null },
+      { id: 'goal_emergency', type: 'notgroschen', name: 'Notgroschen', order: 2, months: 3, accountIds: ['acc_notgroschen'] },
+      { id: 'goal_reserve', type: 'ruecklagen', name: 'Rücklagen', order: 3, target: null, targetYear: null, accountIds: ['acc_ruecklagen'] },
+      { id: 'goal_home', type: 'wohnung', name: 'Wohnungskauf (Eigenkapital)', order: 4, target: null, targetYear: null, accountIds: ['acc_depot'] }
+    ];
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      meta: { createdAt: today, lastExport: null, defaultAccountId: 'acc_alltag', activeGoalId: 'goal_debt', onboarded: false },
+      accounts: accounts, categories: categories, standingOrders: [], transactions: [], claims: [],
+      positions: [], snapshots: [], monthClosings: [], goals: goals
+    };
+  }
+
+  // ---------------------------------------------------------------- Persistenz
+  function load(storage, today) {
+    var raw = storage && storage.getItem(STORAGE_KEY);
+    if (!raw) return createSeed(today);
+    try { return migrate(JSON.parse(raw)); } catch (e) { return createSeed(today); }
+  }
+  function save(storage, state) { storage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  function migrate(state) { /* künftige Schema-Updates hier */ return state; }
+
+  // ---------------------------------------------------------------- Validierung
+  function validateState(s) {
+    var errors = [];
+    if (!s || typeof s !== 'object') return ['Keine gültige Datei.'];
+    if (s.schemaVersion !== SCHEMA_VERSION) errors.push('Unbekannte Datenversion: ' + s.schemaVersion);
+    ['accounts', 'categories', 'standingOrders', 'transactions', 'claims', 'positions', 'snapshots', 'goals'].forEach(function (k) {
+      if (!Array.isArray(s[k])) errors.push('Feld fehlt oder ungültig: ' + k);
+    });
+    if (!s.meta) errors.push('Feld fehlt: meta');
+    if (errors.length) return errors;
+    s.transactions.forEach(function (t) {
+      if (TX_TYPES.indexOf(t.type) < 0) errors.push('Buchung ' + t.id + ': unbekannter Typ');
+      if (!Number.isInteger(t.amount)) errors.push('Buchung ' + t.id + ': Betrag nicht in Cent');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date)) errors.push('Buchung ' + t.id + ': Datum ungültig');
+    });
+    s.accounts.forEach(function (a) { if (ACCOUNT_TYPES.indexOf(a.type) < 0) errors.push('Konto ' + a.name + ': Typ ungültig'); });
+    return errors;
+  }
+
+  // ---------------------------------------------------------------- Export / Import
+  function exportJSON(state, today) {
+    today = today || todayISO();
+    state.meta.lastExport = today;
+    return { filename: 'finanzen-' + today + '.json', content: JSON.stringify(state, null, 2) };
+  }
+  function parseImport(text) {
+    var data;
+    try { data = JSON.parse(text); } catch (e) { return { ok: false, errors: ['Datei ist kein gültiges JSON.'] }; }
+    data = migrate(data);
+    var errors = validateState(data);
+    return errors.length ? { ok: false, errors: errors } : { ok: true, state: data };
+  }
+  function exportDue(state, today) {
+    if (!state.meta.lastExport) return true;
+    return daysBetween(state.meta.lastExport, today) > 7;
+  }
+
+  // ---------------------------------------------------------------- Buchungen
+  /*
+   * Wirkung jeder Buchung (amount immer > 0):
+   *  ausgabe    : accountId −amount             → GuV-Ausgabe (außer reimbursable)
+   *  einnahme   : accountId +amount             → GuV-Einnahme
+   *  umbuchung  : accountId −, toAccountId +    → neutral (keine Ausgabe)
+   *  erstattung : accountId +amount             → neutral, schließt Forderung
+   *  korrektur  : accountId ±amount (signed)    → neutral, Kontostand angleichen
+   */
+  function addTransaction(state, tx) {
+    var t = {
+      id: tx.id || uid('tx'), date: tx.date, type: tx.type, amount: tx.amount,
+      accountId: tx.accountId, toAccountId: tx.toAccountId || null, categoryId: tx.categoryId || null,
+      note: tx.note || '', reimbursable: !!tx.reimbursable, standingOrderId: tx.standingOrderId || null, claimId: tx.claimId || null
+    };
+    if (TX_TYPES.indexOf(t.type) < 0) throw new Error('Unbekannter Buchungstyp');
+    if (!Number.isInteger(t.amount) || (t.type !== 'korrektur' && t.amount <= 0)) throw new Error('Betrag muss > 0 sein (Cent)');
+    if (!byId(state.accounts, t.accountId)) throw new Error('Konto fehlt');
+    if (t.type === 'umbuchung') {
+      if (!byId(state.accounts, t.toAccountId)) throw new Error('Zielkonto fehlt');
+      if (t.toAccountId === t.accountId) throw new Error('Von- und Zielkonto gleich');
+    }
+    if (t.type === 'ausgabe' && !t.categoryId) throw new Error('Kategorie fehlt');
+    state.transactions.push(t);
+    if (t.type === 'ausgabe' && t.reimbursable) {
+      var c = { id: uid('clm'), description: t.note || catName(state, t.categoryId), amount: t.amount, date: t.date, txId: t.id, status: 'offen', settledDate: null, settledAmount: null };
+      state.claims.push(c); t.claimId = c.id;
+    }
+    return t;
+  }
+  function quickExpense(state, input, today) {
+    return addTransaction(state, {
+      type: 'ausgabe', amount: input.amount, date: input.date || today || todayISO(),
+      accountId: input.accountId || state.meta.defaultAccountId, categoryId: input.categoryId,
+      note: input.note, reimbursable: input.reimbursable
+    });
+  }
+  function transfer(state, fromId, toId, amount, date, note) {
+    return addTransaction(state, { type: 'umbuchung', accountId: fromId, toAccountId: toId, amount: amount, date: date, note: note });
+  }
+  function deleteTransaction(state, id) {
+    var t = byId(state.transactions, id); if (!t) return false;
+    state.transactions = state.transactions.filter(function (x) { return x.id !== id; });
+    // verknüpfte offene Forderung entfernen
+    if (t.claimId) state.claims = state.claims.filter(function (c) { return !(c.id === t.claimId && c.status === 'offen'); });
+    return true;
+  }
+  function catName(state, id) { var c = byId(state.categories, id); return c ? c.name : ''; }
+
+  // Kontostand setzen → Korrekturbuchung über die Differenz
+  function setBalance(state, accountId, newBalance, date) {
+    var diff = newBalance - accountBalance(state, accountId, date);
+    if (diff === 0) return null;
+    return addTransaction(state, { type: 'korrektur', accountId: accountId, amount: diff, date: date, note: 'Kontostand angeglichen' });
+  }
+
+  // ---------------------------------------------------------------- Kontostände
+  function txEffect(t, accountId) {
+    var e = 0;
+    if (t.accountId === accountId) {
+      if (t.type === 'ausgabe' || t.type === 'umbuchung') e -= t.amount;
+      else e += t.amount; // einnahme, erstattung, korrektur (signed)
+    }
+    if (t.type === 'umbuchung' && t.toAccountId === accountId) e += t.amount;
+    return e;
+  }
+  function accountBalance(state, accountId, asOf) {
+    var a = byId(state.accounts, accountId); if (!a) return 0;
+    var b = a.opening || 0;
+    state.transactions.forEach(function (t) { if (!asOf || t.date <= asOf) b += txEffect(t, accountId); });
+    return b;
+  }
+  function depotValue(state) {
+    return state.positions.reduce(function (s, p) { return s + positionValue(p); }, 0);
+  }
+  function positionValue(p) { return Math.round(p.qty * p.price); }              // price in Cent je Stück
+  function positionPL(p) {
+    var cost = Math.round(p.qty * p.buyPrice), val = positionValue(p);
+    return { value: val, cost: cost, pl: val - cost, plPct: cost ? (val - cost) / cost * 100 : 0 };
+  }
+
+  // ---------------------------------------------------------------- Daueraufträge
+  function monthlyEquivalent(so) { return Math.round(so.amount / RHYTHM_MONTHS[so.rhythm]); }
+  function isActiveInMonth(so, month) {
+    if (!so.active) return false;
+    if (so.startMonth && month < so.startMonth) return false;
+    if (so.endMonth && month > so.endMonth) return false;
+    return true;
+  }
+  // Für die Planung: quartalsweise/jährliche Zahlungen werden schon in den Monaten
+  // VOR der ersten Ausführung als Monatsrate zurückgelegt (Sinking Fund).
+  function isPlannedInMonth(so, month) {
+    if (!so.active) return false;
+    var from = so.reserveFrom || (so.startMonth ? addMonths(so.startMonth, -(RHYTHM_MONTHS[so.rhythm] - 1)) : null);
+    if (from && month < from) return false;
+    if (so.endMonth && month > so.endMonth) return false;
+    return true;
+  }
+  function isIncomeOrder(so) { return !so.fromAccountId && !!so.toAccountId; }
+
+  // Zero-Based: Netto − alle Zuweisungen (als Monatsäquivalent) = 0
+  function zeroBased(state, month, today) {
+    var income = 0, allocations = 0, rows = [], sched = null;
+    state.standingOrders.forEach(function (so) {
+      if (!isPlannedInMonth(so, month)) return;
+      var eq = monthlyEquivalent(so);
+      if (so.untilPaidOff) { // Tilgung endet, wenn die Schuld weg ist
+        sched = sched || debtSchedule(state, today || state.meta.createdAt);
+        if (month >= sched.startMonth) eq = (sched.payments[so.id] || {})[month] || 0;
+        if (!eq) return;
+      }
+      if (isIncomeOrder(so)) income += eq; else { allocations += eq; rows.push({ id: so.id, name: so.name, monthly: eq }); }
+    });
+    var rest = income - allocations;
+    return { month: month, income: income, allocations: allocations, toDistribute: rest, balanced: rest === 0, rows: rows };
+  }
+
+  // Zweite Ebene: Envelope-Konto – Zufluss je Monat muss = Summe der Kategorie-Budgets sein
+  function envelopeCheck(state, month) {
+    return state.accounts.filter(function (a) { return a.type === 'budget'; }).map(function (a) {
+      var funding = 0;
+      state.standingOrders.forEach(function (so) { if (so.toAccountId === a.id && isActiveInMonth(so, month)) funding += monthlyEquivalent(so); });
+      var budgets = state.categories.filter(function (c) { return c.accountId === a.id && c.kind !== 'einnahme'; })
+        .reduce(function (s, c) { return s + (c.budget || 0); }, 0);
+      return { accountId: a.id, name: a.name, funding: funding, budgets: budgets, diff: funding - budgets, balanced: funding === budgets };
+    });
+  }
+
+  function dueDates(so, afterDate, uptoDate) {
+    var out = [], step = RHYTHM_MONTHS[so.rhythm];
+    var m = so.startMonth, end = monthOf(uptoDate);
+    while (m <= end) {
+      if (!so.endMonth || m <= so.endMonth) {
+        var p = parseDate(m + '-01');
+        var d = fmtDate(p.y, p.m, Math.min(so.day, daysInMonth(p.y, p.m)));
+        if (d > afterDate && d <= uptoDate) out.push(d);
+      }
+      m = addMonths(m, step);
+    }
+    return out;
+  }
+  // Fällige Daueraufträge seit lastRun bis heute buchen (Nachholen bei längerer Pause)
+  function runStandingOrders(state, today) {
+    var booked = [];
+    state.standingOrders.forEach(function (so) {
+      if (!so.active || !so.autoBook) { so.lastRun = today; return; }
+      dueDates(so, so.lastRun || today, today).forEach(function (d) {
+        var base = { date: d, amount: so.amount, note: so.name, standingOrderId: so.id };
+        var t;
+        if (isIncomeOrder(so)) t = addTransaction(state, Object.assign(base, { type: 'einnahme', accountId: so.toAccountId, categoryId: so.categoryId || 'cat_gehalt' }));
+        else if (so.toAccountId) t = addTransaction(state, Object.assign(base, { type: 'umbuchung', accountId: so.fromAccountId, toAccountId: so.toAccountId }));
+        else t = addTransaction(state, Object.assign(base, { type: 'ausgabe', accountId: so.fromAccountId, categoryId: so.categoryId || 'cat_sonstiges' }));
+        booked.push(t);
+      });
+      so.lastRun = today;
+    });
+    return booked;
+  }
+  function upsertStandingOrder(state, so, today) {
+    if (!RHYTHM_MONTHS[so.rhythm]) throw new Error('Rhythmus ungültig');
+    if (!(so.amount > 0)) throw new Error('Betrag ungültig');
+    var ex = so.id && byId(state.standingOrders, so.id);
+    if (ex) { Object.assign(ex, so); return ex; }
+    var n = Object.assign({ id: uid('so'), active: true, autoBook: true, lastRun: today || todayISO(), startMonth: monthOf(today || todayISO()), endMonth: null }, so);
+    state.standingOrders.push(n); return n;
+  }
+  function deleteStandingOrder(state, id) { state.standingOrders = state.standingOrders.filter(function (s) { return s.id !== id; }); }
+
+  // ---------------------------------------------------------------- Forderungen (Erstattungen)
+  function openClaims(state) { return state.claims.filter(function (c) { return c.status === 'offen'; }); }
+  function openClaimsTotal(state) { return openClaims(state).reduce(function (s, c) { return s + c.amount; }, 0); }
+  function settleClaim(state, claimId, accountId, amount, date) {
+    var c = byId(state.claims, claimId); if (!c || c.status !== 'offen') throw new Error('Forderung nicht offen');
+    amount = amount == null ? c.amount : amount;
+    var t = addTransaction(state, { type: 'erstattung', accountId: accountId, amount: Math.min(amount, c.amount), date: date, note: 'Erstattung: ' + c.description, claimId: c.id });
+    var diff = amount - c.amount;
+    if (diff > 0) addTransaction(state, { type: 'einnahme', accountId: accountId, amount: diff, date: date, categoryId: 'cat_erstattung', note: 'Mehrerstattung: ' + c.description });
+    if (diff < 0) addTransaction(state, { type: 'ausgabe', accountId: accountId, amount: -diff, date: date, categoryId: 'cat_sonstiges', note: 'Nicht erstattet: ' + c.description });
+    c.status = 'erstattet'; c.settledDate = date; c.settledAmount = amount;
+    return t;
+  }
+
+  // ---------------------------------------------------------------- GuV
+  function incomeStatement(state, month) {
+    var inc = {}, exp = {}, totalInc = 0, totalExp = 0;
+    state.transactions.forEach(function (t) {
+      if (monthOf(t.date) !== month) return;
+      if (t.type === 'einnahme') { inc[t.categoryId] = (inc[t.categoryId] || 0) + t.amount; totalInc += t.amount; }
+      if (t.type === 'ausgabe' && !t.reimbursable) { exp[t.categoryId] = (exp[t.categoryId] || 0) + t.amount; totalExp += t.amount; }
+    });
+    var cats = state.categories.filter(function (c) { return c.kind !== 'einnahme'; }).map(function (c) {
+      var ist = exp[c.id] || 0, soll = c.budget || 0, pct = soll ? ist / soll * 100 : (ist ? Infinity : 0);
+      return { id: c.id, name: c.name, icon: c.icon, kind: c.kind, accountId: c.accountId, soll: soll, ist: ist, rest: soll - ist, pct: pct,
+        status: pct > 100 ? 'rot' : pct >= 80 ? 'gelb' : 'gruen', over: Math.max(0, ist - soll) };
+    });
+    var incomeRows = state.categories.filter(function (c) { return c.kind === 'einnahme'; })
+      .map(function (c) { return { id: c.id, name: c.name, amount: inc[c.id] || 0 }; });
+    var saldo = totalInc - totalExp;
+    return { month: month, income: totalInc, expenses: totalExp, saldo: saldo,
+      savingsRate: totalInc ? saldo / totalInc * 100 : null, incomeRows: incomeRows, categories: cats, lever: biggestLever(cats) };
+  }
+  // Größter Sparhebel: größte Überschreitung; sonst größter Anteil an variablen Ausgaben
+  function biggestLever(cats) {
+    var over = cats.filter(function (c) { return c.kind === 'variabel' && c.over > 0; }).sort(function (a, b) { return b.over - a.over; });
+    if (over.length) return { categoryId: over[0].id, name: over[0].name, reason: 'ueberschreitung', amount: over[0].over };
+    var v = cats.filter(function (c) { return c.kind === 'variabel' && c.ist > 0; });
+    var total = v.reduce(function (s, c) { return s + c.ist; }, 0);
+    if (!total) return null;
+    v.sort(function (a, b) { return b.ist - a.ist; });
+    return { categoryId: v[0].id, name: v[0].name, reason: 'anteil', amount: v[0].ist, share: v[0].ist / total * 100 };
+  }
+
+  // Tageszusammenfassung + Restbudget je Kategorie / Konto
+  function daySummary(state, today) {
+    var spentToday = state.transactions.filter(function (t) { return t.type === 'ausgabe' && !t.reimbursable && t.date === today; })
+      .reduce(function (s, t) { return s + t.amount; }, 0);
+    var gv = incomeStatement(state, monthOf(today));
+    var variable = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
+    var perAccount = state.accounts.filter(function (a) { return a.type === 'budget'; }).map(function (a) {
+      var cs = variable.filter(function (c) { return c.accountId === a.id; });
+      var soll = cs.reduce(function (s, c) { return s + c.soll; }, 0), ist = cs.reduce(function (s, c) { return s + c.ist; }, 0);
+      return { accountId: a.id, name: a.name, budget: soll, spent: ist, rest: soll - ist, balance: accountBalance(state, a.id, today) };
+    });
+    return { date: today, spentToday: spentToday, perCategory: variable, perAccount: perAccount };
+  }
+
+  // ---------------------------------------------------------------- Bilanz
+  function balanceSheet(state, today) {
+    var assets = [], liabilities = [];
+    state.accounts.forEach(function (a) {
+      if (a.archived) return;
+      var bal = accountBalance(state, a.id, today);
+      var val = a.type === 'depot' ? bal + depotValue(state) : bal;
+      var row = { accountId: a.id, name: a.name, type: a.type, value: val, cash: bal };
+      if (a.type === 'schulden' || val < 0) liabilities.push(Object.assign(row, { value: -val }));
+      else assets.push(row);
+    });
+    var receivables = openClaimsTotal(state);
+    var totalAssets = assets.reduce(function (s, r) { return s + r.value; }, 0) + receivables;
+    var totalLiab = liabilities.reduce(function (s, r) { return s + r.value; }, 0);
+    return { date: today, assets: assets, receivables: receivables, claims: openClaims(state), liabilities: liabilities,
+      totalAssets: totalAssets, totalLiabilities: totalLiab, netWorth: totalAssets - totalLiab };
+  }
+  // Schulden = Schuldenkonten + Girokonto im Minus (Dispo)
+  function totalDebt(state, asOf) {
+    return state.accounts.filter(function (a) { return a.type === 'schulden' || a.type === 'giro'; })
+      .reduce(function (s, a) { return s + Math.max(0, -accountBalance(state, a.id, asOf)); }, 0);
+  }
+  function takeSnapshot(state, today, month) {
+    var bs = balanceSheet(state, today);
+    var snap = { month: month || monthOf(today), date: today, totalAssets: bs.totalAssets, totalLiabilities: bs.totalLiabilities,
+      receivables: bs.receivables, netWorth: bs.netWorth, debt: totalDebt(state, today) };
+    state.snapshots = state.snapshots.filter(function (s) { return s.month !== snap.month; });
+    state.snapshots.push(snap);
+    state.snapshots.sort(function (a, b) { return a.month < b.month ? -1 : 1; });
+    return snap;
+  }
+
+  // ---------------------------------------------------------------- Depot & Abgleich
+  function upsertPosition(state, p) {
+    var ex = p.id && byId(state.positions, p.id);
+    if (ex) { Object.assign(ex, p); return ex; }
+    var n = Object.assign({ id: uid('pos'), name: '', isin: '', qty: 0, buyPrice: 0, price: 0, priceDate: null }, p);
+    state.positions.push(n); return n;
+  }
+  // statement: [{isin, qty, price}] + optional cash; Ergebnis: Abweichungen je Position
+  function reconcileDepot(state, statement) {
+    var rows = statement.positions.map(function (s) {
+      var p = state.positions.filter(function (x) { return x.isin === s.isin; })[0];
+      if (!p) return { isin: s.isin, name: s.name || '', status: 'neu', stmt: s, diffQty: s.qty, diffValue: Math.round(s.qty * s.price) };
+      var diffQty = +(s.qty - p.qty).toFixed(6), diffPrice = s.price - p.price;
+      var diffValue = Math.round(s.qty * s.price) - positionValue(p);
+      return { isin: s.isin, name: p.name, positionId: p.id, status: diffQty || diffPrice ? 'abweichung' : 'ok', stmt: s, diffQty: diffQty, diffPrice: diffPrice, diffValue: diffValue };
+    });
+    state.positions.forEach(function (p) {
+      if (!statement.positions.some(function (s) { return s.isin === p.isin; })) rows.push({ isin: p.isin, name: p.name, positionId: p.id, status: 'fehlt_im_auszug', diffQty: -p.qty, diffValue: -positionValue(p) });
+    });
+    var cashDiff = statement.cash == null ? null : statement.cash - accountBalance(state, statement.accountId || 'acc_depot');
+    return { rows: rows, cashDiff: cashDiff };
+  }
+  function applyReconciliationRow(state, row, date) {
+    if (row.status === 'neu') return upsertPosition(state, { name: row.stmt.name || row.isin, isin: row.isin, qty: row.stmt.qty, buyPrice: row.stmt.buyPrice || row.stmt.price, price: row.stmt.price, priceDate: date });
+    if (row.status === 'abweichung') return upsertPosition(state, { id: row.positionId, qty: row.stmt.qty, price: row.stmt.price, priceDate: date });
+    if (row.status === 'fehlt_im_auszug') { state.positions = state.positions.filter(function (p) { return p.id !== row.positionId; }); return null; }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- Ziele
+  // Durchschnittliche Monatsausgaben (letzte 3 abgeschlossene Monate mit Daten, sonst Plan)
+  function avgMonthlyExpenses(state, today) {
+    var m = monthOf(today), vals = [];
+    for (var i = 1; i <= 3; i++) { var e = incomeStatement(state, addMonths(m, -i)).expenses; if (e > 0) vals.push(e); }
+    if (vals.length) return Math.round(vals.reduce(function (s, v) { return s + v; }, 0) / vals.length);
+    return state.categories.filter(function (c) { return c.kind !== 'einnahme'; }).reduce(function (s, c) { return s + (c.budget || 0); }, 0);
+  }
+  function plannedInflow(state, accountIds, month) {
+    return state.standingOrders.filter(function (so) { return accountIds.indexOf(so.toAccountId) >= 0 && isActiveInMonth(so, month); })
+      .reduce(function (s, so) { return s + monthlyEquivalent(so); }, 0);
+  }
+  // Tatsächliche Tilgung pro Monat (Ø der letzten 3 Monate, Schuldenabbau netto)
+  function avgDebtReduction(state, today) {
+    var m = monthOf(today), vals = [];
+    for (var i = 1; i <= 3; i++) {
+      var mm = addMonths(m, -i), end = fmtDate(+mm.slice(0, 4), +mm.slice(5), daysInMonth(+mm.slice(0, 4), +mm.slice(5)));
+      var startM = addMonths(mm, -1), start = fmtDate(+startM.slice(0, 4), +startM.slice(5), daysInMonth(+startM.slice(0, 4), +startM.slice(5)));
+      var hasTx = state.transactions.some(function (t) { return monthOf(t.date) === mm; });
+      if (hasTx) vals.push(totalDebt(state, start) - totalDebt(state, end));
+    }
+    return vals.length ? Math.round(vals.reduce(function (s, v) { return s + v; }, 0) / vals.length) : 0;
+  }
+  function forecast(today, remaining, rate) {
+    if (remaining <= 0) return { months: 0, date: monthOf(today) };
+    if (!rate || rate <= 0) return { months: null, date: null };
+    var n = Math.ceil(remaining / rate);
+    return { months: n, date: addMonths(monthOf(today), n) };
+  }
+  /*
+   * Schuldenabbau Monat für Monat:
+   *  - Schuldenkonto: + Monatszins (Sollzins p. a. / 12), − Tilgungs-Dauerauftrag (letzte Rate = Restschuld)
+   *  - Giro im Dispo: − freies Geld des Monats (Netto − Zuweisungen − Tilgung); ist der Monat überplant, wächst der Dispo
+   *  Erster Monat: aktueller Monat, wenn der Ausführungstag noch kommt, sonst der nächste.
+   */
+  function debtSchedule(state, today, maxMonths) {
+    maxMonths = maxMonths || 240;
+    var p = parseDate(today), cur = monthOf(today);
+    var orders = state.standingOrders.filter(function (so) { return so.active && so.untilPaidOff; });
+    var startMonth = orders.length && p.d < orders[0].day ? cur : addMonths(cur, 1);
+    var debts = {}, payments = {}, months = [], m = startMonth, paidOff = null;
+    state.accounts.forEach(function (a) {
+      if (a.type === 'schulden' || a.type === 'giro') debts[a.id] = Math.max(0, -accountBalance(state, a.id, today));
+    });
+    orders.forEach(function (o) { payments[o.id] = {}; });
+    function total() { var t = 0; for (var k in debts) t += debts[k]; return t; }
+    if (total() === 0) return { startMonth: startMonth, months: [], payments: payments, paidOffMonth: cur };
+    for (var i = 0; i < maxMonths; i++) {
+      var paid = 0, interest = 0;
+      state.accounts.forEach(function (a) {
+        if (a.type === 'schulden' && debts[a.id] && a.interestRate) { var z = Math.round(debts[a.id] * a.interestRate / 1200); debts[a.id] += z; interest += z; }
+      });
+      orders.forEach(function (o) {
+        if (!isPlannedInMonth(o, m) || !debts[o.toAccountId]) return;
+        var pay = Math.min(o.amount, debts[o.toAccountId]);
+        debts[o.toAccountId] -= pay; payments[o.id][m] = pay; paid += pay;
+      });
+      var free = -paid;
+      state.standingOrders.forEach(function (so) {
+        if (!isPlannedInMonth(so, m) || so.untilPaidOff) return;
+        free += isIncomeOrder(so) ? monthlyEquivalent(so) : -monthlyEquivalent(so);
+      });
+      var freeMonth = free;
+      state.accounts.forEach(function (a) {
+        if (a.type !== 'giro') return;
+        var d = debts[a.id], nd = Math.max(0, d - free); free -= (d - nd); debts[a.id] = nd;
+      });
+      months.push({ month: m, total: total(), free: freeMonth, paid: paid, interest: interest, detail: clone(debts) });
+      if (total() === 0) { paidOff = m; break; }
+      m = addMonths(m, 1);
+    }
+    return { startMonth: startMonth, months: months, payments: payments, paidOffMonth: paidOff };
+  }
+
+  // Prognose mit wechselnder Monatsrate (z. B. ab Februar weniger frei); laufender Monat zählt mit
+  function forecastByMonth(today, remaining, rateFn) {
+    if (remaining <= 0) return { months: 0, date: monthOf(today) };
+    var m = monthOf(today);
+    for (var n = 1; n <= 600; n++) {
+      remaining -= rateFn(m);
+      if (remaining <= 0) return { months: n, date: m };
+      m = addMonths(m, 1);
+    }
+    return { months: null, date: null };
+  }
+  function sumBalances(state, ids, today) {
+    return ids.reduce(function (s, id) {
+      var a = byId(state.accounts, id); var v = accountBalance(state, id, today);
+      if (a && a.type === 'depot') v += depotValue(state);
+      return s + v;
+    }, 0);
+  }
+  function goalStatus(state, goal, today) {
+    var month = monthOf(today), r = { id: goal.id, type: goal.type, name: goal.name, targetYear: goal.targetYear || null };
+    if (goal.type === 'schuldenfrei') {
+      var debt = totalDebt(state, today), start = goal.startDebt || debt;
+      var sch = debtSchedule(state, today);
+      var peak = sch.months.reduce(function (mx, x) { return Math.max(mx, x.total); }, debt);
+      Object.assign(r, { current: Math.max(0, start - debt), target: start, remaining: debt, progress: start ? Math.max(0, (start - debt) / start) : 1,
+        monthlyRate: plannedInflow(state, state.accounts.filter(function (a) { return a.type === 'schulden'; }).map(function (a) { return a.id; }), month),
+        actualRate: avgDebtReduction(state, today), schedule: sch.months, peakDebt: peak,
+        debtForecast: sch.paidOffMonth ? { months: monthDiff(month, sch.paidOffMonth) + 1, date: sch.paidOffMonth } : { months: null, date: null } });
+    } else if (goal.type === 'notgroschen') {
+      var target = (goal.months || 3) * avgMonthlyExpenses(state, today), cur = sumBalances(state, goal.accountIds, today);
+      Object.assign(r, { current: cur, target: target, remaining: Math.max(0, target - cur), progress: target ? Math.min(1, cur / target) : 1, monthlyRate: plannedInflow(state, goal.accountIds, month) });
+    } else if ((goal.type === 'ruecklagen' || goal.type === 'wohnung') && !goal.target) {
+      // Zielbetrag noch nicht festgelegt → kein Fortschritt, keine Prognose
+      Object.assign(r, { unset: true, current: sumBalances(state, goal.accountIds, today), target: null, remaining: null, progress: 0,
+        monthlyRate: plannedInflow(state, goal.accountIds, month) });
+    } else if (goal.type === 'ruecklagen') {
+      var c2 = sumBalances(state, goal.accountIds, today);
+      Object.assign(r, { current: c2, target: goal.target, remaining: Math.max(0, goal.target - c2), progress: goal.target ? Math.min(1, c2 / goal.target) : 1, monthlyRate: plannedInflow(state, goal.accountIds, month) });
+    } else if (goal.type === 'wohnung') {
+      var c3 = sumBalances(state, goal.accountIds, today), rem = Math.max(0, goal.target - c3);
+      Object.assign(r, { current: c3, target: goal.target, remaining: rem, progress: goal.target ? Math.min(1, c3 / goal.target) : 1,
+        monthlyRate: plannedInflow(state, goal.accountIds, month) });
+    }
+    if (goal.type === 'notgroschen' && !r.target) { r.unset = true; r.progress = 0; r.remaining = null; }
+    if (r.unset) { r.reached = false; r.forecast = { months: null, date: null }; return r; }
+    r.reached = r.remaining <= 0;
+    r.forecast = r.debtForecast || forecast(today, r.remaining, r.monthlyRate);
+    if (r.targetYear) { // benötigte Rate bis Dezember des Zieljahres (laufender Monat zählt mit)
+      var ml = Math.max(1, monthDiff(month, r.targetYear + '-12') + 1);
+      r.monthsLeft = ml; r.requiredRate = Math.ceil(r.remaining / ml); r.onTrack = r.monthlyRate >= r.requiredRate;
+    }
+    return r;
+  }
+  function emergencyAccount(state) {
+    var g = state.goals.filter(function (x) { return x.type === 'notgroschen'; })[0];
+    return g && g.accountIds && g.accountIds[0] || null;
+  }
+  // Ziel bearbeiten: nur erlaubte Felder
+  function updateGoal(state, id, fields) {
+    var g = byId(state.goals, id); if (!g) throw new Error('Ziel fehlt');
+    ['target', 'targetYear', 'months', 'accountIds', 'startDebt', 'order'].forEach(function (k) { if (k in fields) g[k] = fields[k]; });
+    return g;
+  }
+  function activeGoal(state) { return byId(state.goals, state.meta.activeGoalId); }
+  function setActiveGoal(state, id) { if (!byId(state.goals, id)) throw new Error('Ziel fehlt'); state.meta.activeGoalId = id; }
+  function nextGoalSuggestion(state, today) {
+    var sorted = state.goals.slice().sort(function (a, b) { return a.order - b.order; });
+    for (var i = 0; i < sorted.length; i++) { if (!goalStatus(state, sorted[i], today).reached) return sorted[i]; }
+    return null;
+  }
+
+  // Empfehlung, wohin "Noch zu verteilen" fließen soll – abhängig vom aktiven Ziel
+  function debtOrder(state, today) {
+    // Avalanche (höchster Zins zuerst), bei unbekanntem Zins Schneeball (kleinster Saldo zuerst)
+    // Dispo (Giro im Minus) immer zuerst: freies Geld bleibt dafür einfach auf dem Giro
+    return state.accounts.filter(function (a) { return (a.type === 'schulden' || a.type === 'giro') && accountBalance(state, a.id, today) < 0; })
+      .map(function (a) { return { accountId: a.id, name: a.type === 'giro' ? a.name + ' (Dispo)' : a.name, isDispo: a.type === 'giro', balance: -accountBalance(state, a.id, today), rate: a.interestRate }; })
+      .sort(function (x, y) {
+        if (x.isDispo !== y.isDispo) return x.isDispo ? -1 : 1;
+        if (x.rate != null && y.rate != null && x.rate !== y.rate) return y.rate - x.rate;
+        if ((x.rate != null) !== (y.rate != null)) return x.rate != null ? -1 : 1;
+        return x.balance - y.balance;
+      });
+  }
+  function recommendation(state, today) {
+    var month = monthOf(today), zb = zeroBased(state, month, today), g = activeGoal(state), st = g ? goalStatus(state, g, today) : null;
+    var rec = { toDistribute: zb.toDistribute, goal: st, actions: [] };
+    if (zb.toDistribute < 0) { rec.actions.push({ kind: 'warnung', text: 'Zuweisungen übersteigen das Netto um ' + fmt(-zb.toDistribute) + '. Daueraufträge kürzen.' }); return rec; }
+    if (zb.toDistribute === 0 || !g) return rec;
+    if (st && st.reached) {
+      var nxt = nextGoalSuggestion(state, today);
+      if (nxt) rec.actions.push({ kind: 'ziel', goalId: nxt.id, text: 'Ziel „' + g.name + '“ erreicht. Nächstes Ziel: ' + nxt.name });
+    }
+    if (g.type === 'schuldenfrei') {
+      var left = zb.toDistribute;
+      debtOrder(state, today).forEach(function (d) {
+        if (left <= 0) return; var x = Math.min(left, d.balance); left -= x;
+        rec.actions.push({ kind: d.isDispo ? 'stehenlassen' : 'umbuchung', toAccountId: d.accountId, amount: x,
+          text: d.isDispo ? fmt(x) + ' auf dem Giro lassen, um den Dispo auszugleichen' : fmt(x) + ' zusätzlich in „' + d.name + '“ tilgen' });
+      });
+      if (left > 0) rec.actions.push({ kind: 'umbuchung', toAccountId: emergencyAccount(state), amount: left, text: 'Rest ' + fmt(left) + ' in den Notgroschen' });
+    } else {
+      var target = (g.accountIds || [])[0];
+      rec.actions.push({ kind: 'umbuchung', toAccountId: target, amount: zb.toDistribute, text: 'Monatlich ' + fmt(zb.toDistribute) + ' zusätzlich in „' + (byId(state.accounts, target) || {}).name + '“' });
+      if (g.type === 'wohnung' && st.requiredRate > st.monthlyRate + zb.toDistribute)
+        rec.actions.push({ kind: 'warnung', text: 'Für das Zieljahr fehlen noch ' + fmt(st.requiredRate - st.monthlyRate - zb.toDistribute) + '/Monat.' });
+    }
+    return rec;
+  }
+
+  // ---------------------------------------------------------------- Monatsabschluss
+  function monthClosing(state, month, today, save) {
+    var cur = incomeStatement(state, month), prev = incomeStatement(state, addMonths(month, -1));
+    function cmp(a, b) { return { abs: a - b, pct: b ? (a - b) / b * 100 : null }; }
+    var top3 = cur.categories.filter(function (c) { return c.ist > 0; }).sort(function (a, b) { return b.ist - a.ist; }).slice(0, 3);
+    var over = cur.categories.filter(function (c) { return c.kind === 'variabel' && c.over > 0; });
+    var g = activeGoal(state), gs = g ? goalStatus(state, g, today) : null;
+    var good = [], bad = [], next = [];
+    if (cur.savingsRate != null && cur.savingsRate >= 20) good.push('Sparquote ' + cur.savingsRate.toFixed(1) + ' % – über 20 %.');
+    if (prev.expenses && cur.expenses < prev.expenses) good.push('Ausgaben ' + fmt(prev.expenses - cur.expenses) + ' unter Vormonat.');
+    cur.categories.filter(function (c) { return c.kind === 'variabel' && c.soll && c.ist <= c.soll * 0.8; }).forEach(function (c) { good.push(c.name + ' klar im Budget (' + Math.round(c.pct) + ' %).'); });
+    over.forEach(function (c) { bad.push(c.name + ': ' + fmt(c.over) + ' über Budget.'); });
+    if (cur.lever) next.push('Größter Sparhebel: ' + cur.lever.name + (cur.lever.reason === 'ueberschreitung' ? ' – Budget einhalten oder realistisch anheben.' : ' – 10 % weniger spart ' + fmt(Math.round(cur.lever.amount * 0.1)) + '.'));
+    var zb = zeroBased(state, addMonths(month, 1), today);
+    if (!zb.balanced) next.push('Noch ' + fmt(zb.toDistribute) + ' pro Monat zuweisen (Zero-Based).');
+    // Übriges Budget verfällt (jeder Monat startet neu) → Erinnerung: umbuchen zur Tilgung bzw. aufs Zielkonto
+    var leftover = cur.categories.filter(function (c) { return c.kind === 'variabel'; }).reduce(function (s2, c) { return s2 + Math.max(0, c.rest); }, 0);
+    var debtTarget = debtOrder(state, today).filter(function (d) { return !d.isDispo; })[0];
+    var leftoverTarget = debtTarget ? debtTarget.accountId : (g && g.accountIds ? g.accountIds[0] : emergencyAccount(state));
+    if (leftover > 0) next.unshift('Restbudget ' + fmt(leftover) + ' umbuchen nach „' + (byId(state.accounts, leftoverTarget) || {}).name + '“.');
+    var result = { month: month, income: cur.income, leftover: { amount: leftover, toAccountId: leftoverTarget }, expenses: cur.expenses, savingsRate: cur.savingsRate,
+      vsPrev: { income: cmp(cur.income, prev.income), expenses: cmp(cur.expenses, prev.expenses) },
+      top3: top3, overruns: over, goal: gs, summary: { good: good, over: bad, next: next } };
+    if (save) {
+      result.snapshot = takeSnapshot(state, today, month);
+      state.monthClosings = (state.monthClosings || []).filter(function (c) { return c.month !== month; });
+      state.monthClosings.push({ month: month, closedAt: today, income: cur.income, expenses: cur.expenses, savingsRate: cur.savingsRate });
+    }
+    return result;
+  }
+
+  // ---------------------------------------------------------------- Dashboard
+  function dashboard(state, today) {
+    var month = monthOf(today), bs = balanceSheet(state, today), gv = incomeStatement(state, month), day = daySummary(state, today);
+    var g = activeGoal(state), warnings = [];
+    gv.categories.filter(function (c) { return c.kind === 'variabel' && c.status === 'rot'; }).forEach(function (c) { warnings.push({ kind: 'budget', text: c.name + ' überschritten (' + Math.round(c.pct) + ' %)' }); });
+    if (exportDue(state, today)) warnings.push({ kind: 'export', text: state.meta.lastExport ? 'Letzter Export vor mehr als 7 Tagen' : 'Noch nie exportiert' });
+    var zb = zeroBased(state, month, today);
+    if (!zb.balanced) warnings.push({ kind: 'zerobased', text: 'Noch zu verteilen: ' + fmt(zb.toDistribute) });
+    envelopeCheck(state, month).forEach(function (e) { if (!e.balanced) warnings.push({ kind: 'envelope', text: e.name + ': Budgets ≠ Zufluss (' + fmt(e.diff) + ')' }); });
+    var lastClosed = (state.monthClosings || []).map(function (c) { return c.month; }).sort().pop();
+    if (monthDiff(lastClosed || addMonths(monthOf(state.meta.createdAt), -1), month) > 1) warnings.push({ kind: 'abschluss', text: 'Monatsabschluss für ' + addMonths(month, -1) + ' offen' });
+    return { netWorth: bs.netWorth, goal: g ? goalStatus(state, g, today) : null, budgets: day.perAccount, savingsRate: gv.savingsRate,
+      openClaims: bs.receivables, warnings: warnings, recommendation: recommendation(state, today) };
+  }
+
+  // ---------------------------------------------------------------- Öffentliche API
+  return {
+    SCHEMA_VERSION: SCHEMA_VERSION, STORAGE_KEY: STORAGE_KEY,
+    util: { eur: eur, toEuro: toEuro, fmt: fmt, monthOf: monthOf, addMonths: addMonths, monthDiff: monthDiff, daysBetween: daysBetween, todayISO: todayISO, clone: clone, byId: byId },
+    createSeed: createSeed, load: load, save: save, validateState: validateState,
+    exportJSON: exportJSON, parseImport: parseImport, exportDue: exportDue,
+    addTransaction: addTransaction, quickExpense: quickExpense, transfer: transfer, deleteTransaction: deleteTransaction, setBalance: setBalance,
+    accountBalance: accountBalance, depotValue: depotValue, positionPL: positionPL,
+    monthlyEquivalent: monthlyEquivalent, zeroBased: zeroBased, envelopeCheck: envelopeCheck, dueDates: dueDates,
+    runStandingOrders: runStandingOrders, upsertStandingOrder: upsertStandingOrder, deleteStandingOrder: deleteStandingOrder,
+    openClaims: openClaims, openClaimsTotal: openClaimsTotal, settleClaim: settleClaim,
+    incomeStatement: incomeStatement, daySummary: daySummary,
+    balanceSheet: balanceSheet, totalDebt: totalDebt, takeSnapshot: takeSnapshot,
+    upsertPosition: upsertPosition, reconcileDepot: reconcileDepot, applyReconciliationRow: applyReconciliationRow,
+    goalStatus: goalStatus, activeGoal: activeGoal, updateGoal: updateGoal, emergencyAccount: emergencyAccount, setActiveGoal: setActiveGoal, nextGoalSuggestion: nextGoalSuggestion, debtOrder: debtOrder,
+    recommendation: recommendation, monthClosing: monthClosing, dashboard: dashboard
+  };
+});
+
+</script>
+<script>
+(function () {
+'use strict';
+var F = window.FinanzCore, U = F.util;
+var S, view = 'eingabe', qe = { amount: '', accountId: null, note: '', date: null, reimb: false };
+var hist = { month: null };
+
+// ---------------------------------------------------------------- Helfer
+var fmtEUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+function eur(c) { return fmtEUR.format((c || 0) / 100); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function today() { return U.todayISO(); }
+function parseAmount(str) { // "1.234,56" / "1234.56" / "-319" → Cent
+  if (str == null) return NaN;
+  var s = String(str).trim().replace(/\s|€/g, '');
+  if (!s) return NaN;
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  var n = Number(s); return isFinite(n) ? Math.round(n * 100) : NaN;
+}
+function centsToInput(c) { return c ? (c / 100).toFixed(2).replace('.', ',') : ''; }
+function monthName(m) { var p = m.split('-'); return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }); }
+function dayName(d) {
+  if (d === today()) return 'Heute';
+  if (U.daysBetween(d, today()) === 1) return 'Gestern';
+  var p = d.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function shortDate(d) { var p = d.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
+function acc(id) { return U.byId(S.accounts, id) || { name: '—' }; }
+function cat(id) { return U.byId(S.categories, id) || { name: '—', icon: '•' }; }
+function save() { F.save(localStorage, S); }
+function haptic() { if (navigator.vibrate) navigator.vibrate(10); }
+function pctClass(p) { return p > 100 ? 'r' : p >= 80 ? 'y' : 'g'; }
+function $(sel) { return document.querySelector(sel); }
+
+var toastTimer;
+function toast(msg, undoFn) {
+  var t = $('#toast');
+  t.innerHTML = '<span>' + esc(msg) + '</span>' + (undoFn ? '<button id="undoBtn">Rückgängig</button>' : '');
+  t.classList.add('show');
+  if (undoFn) $('#undoBtn').onclick = function () { undoFn(); t.classList.remove('show'); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, undoFn ? 5000 : 2600);
+}
+function openSheet(html, bind) {
+  $('#sheet').innerHTML = '<div class="grab"></div>' + html;
+  $('#sheetWrap').classList.add('open');
+  if (bind) bind($('#sheet'));
+}
+function closeSheet() { $('#sheetWrap').classList.remove('open'); $('#sheet').innerHTML = ''; }
+$('#sheetWrap').addEventListener('click', function (e) { if (e.target.id === 'sheetWrap') closeSheet(); });
+function confirmSheet(title, text, okLabel, danger, onOk) {
+  openSheet('<h3>' + esc(title) + '</h3><p class="muted">' + text + '</p><button class="btn ' + (danger ? 'danger' : '') + '" id="cOk">' + esc(okLabel) + '</button><button class="btn sec" id="cNo">Abbrechen</button>', function (el) {
+    el.querySelector('#cOk').onclick = function () { closeSheet(); onOk(); };
+    el.querySelector('#cNo').onclick = closeSheet;
+  });
+}
+function accountOptions(sel, filter) {
+  return S.accounts.filter(function (a) { return !a.archived && (!filter || filter(a)); })
+    .map(function (a) { return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('');
+}
+
+// ---------------------------------------------------------------- Start
+function init() {
+  S = F.load(localStorage, today());
+  if (!S.meta.onboarded) { renderOnboarding(); return; }
+  var booked = F.runStandingOrders(S, today());
+  save();
+  qe.accountId = S.meta.defaultAccountId;
+  render();
+  if (booked.length) toast(booked.length + ' Dauerauftrag-Buchung' + (booked.length > 1 ? 'en' : '') + ' ausgeführt');
+}
+
+// ---------------------------------------------------------------- Ersteinrichtung
+function renderOnboarding() {
+  $('#tabs').style.display = 'none';
+  $('#app').innerHTML = '<h1>Willkommen 👋</h1><div class="card"><p style="margin-top:0">Wie möchtest du starten?</p>' +
+    '<button class="btn" id="obImport">📂 Startdatei importieren</button><p class="muted small">z. B. finanzen-start.json oder ein Export von deinem anderen Gerät (aus iCloud Drive).</p>' +
+    '<button class="btn sec" id="obManual">Ohne Datei einrichten</button></div>' +
+    '<p class="muted small" style="text-align:center">Deine Daten bleiben nur auf diesem Gerät.</p>';
+  $('#obImport').onclick = function () { $('#importFile').click(); };
+  $('#obManual').onclick = renderBalanceStep;
+}
+// Schritt 2: Kontostände bestätigen (auch nach Import einer Startdatei)
+function renderBalanceStep() {
+  $('#tabs').style.display = 'none';
+  var rows = S.accounts.map(function (a) {
+    return '<div class="card" style="background:var(--card2)"><input data-name="' + a.id + '" value="' + esc(a.name) + '" style="font-weight:600;margin-bottom:8px">' +
+      '<input inputmode="decimal" data-acc="' + a.id + '" placeholder="Kontostand 0,00' + (a.type === 'schulden' ? ' (Schulden mit Minus)' : '') + '" value="' + (a.opening ? centsToInput(a.opening) : '') + '"></div>';
+  }).join('');
+  $('#app').innerHTML = '<h1>Kontostände</h1><div class="card"><p style="margin-top:0">Trag die heutigen Kontostände ein. Minus-Beträge mit „-“ (z. B. Dispo oder Kreditkarte). Kontonamen kannst du hier auch ändern.</p>' +
+    '<p class="muted small">Daueraufträge werden ab heute automatisch gebucht. Alles lässt sich später unter „Konten“ ändern.</p></div>' + rows +
+    '<label class="f">Depot: Kurswert der Wertpapiere (optional, Positionen folgen in der iPad-Ansicht)</label><input inputmode="decimal" id="obDepot" placeholder="0,00">' +
+    '<button class="btn" id="obSave">Los geht’s</button><button class="btn sec" id="obBack">Zurück</button>';
+  $('#obBack').onclick = function () { S = F.createSeed(today()); renderOnboarding(); };
+  $('#obSave').onclick = function () {
+    document.querySelectorAll('[data-name]').forEach(function (inp) { var n = inp.value.trim(); if (n) U.byId(S.accounts, inp.dataset.name).name = n; });
+    var bad = false;
+    document.querySelectorAll('[data-acc]').forEach(function (inp) {
+      var v = inp.value.trim() ? parseAmount(inp.value) : 0;
+      if (isNaN(v)) { bad = true; inp.classList.add('shake'); return; }
+      var a = U.byId(S.accounts, inp.dataset.acc); a.opening = v; a.openingDate = today();
+    });
+    var dv = $('#obDepot').value.trim() ? parseAmount($('#obDepot').value) : 0;
+    if (isNaN(dv)) { bad = true; }
+    if (bad) { toast('Bitte Beträge prüfen'); return; }
+    if (dv) F.upsertPosition(S, { name: 'Depot gesamt (bitte aufteilen)', isin: 'GESAMT', qty: 1, buyPrice: dv, price: dv, priceDate: today() });
+    S.meta.createdAt = today();
+    S.standingOrders.forEach(function (so) { so.lastRun = today(); });
+    var g = U.byId(S.goals, 'goal_debt'); if (g) g.startDebt = F.totalDebt(S, today());
+    S.meta.onboarded = true; save();
+    $('#tabs').style.display = '';
+    qe.accountId = S.meta.defaultAccountId; view = 'eingabe'; render(); window.scrollTo(0, 0);
+    toast('Eingerichtet ✓');
+  };
+}
+
+// ---------------------------------------------------------------- Rendering
+function render() {
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === view); });
+  ({ eingabe: renderEingabe, monat: renderMonat, verlauf: renderVerlauf, konten: renderKonten, mehr: renderMehr })[view]();
+}
+document.getElementById('tabs').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  view = b.dataset.tab; window.scrollTo(0, 0); render();
+});
+
+function banners() {
+  var out = '', t = today();
+  if (F.exportDue(S, t)) out += '<div class="banner y">💾 ' + (S.meta.lastExport ? 'Letzter Export am ' + shortDate(S.meta.lastExport) : 'Noch kein Export') + ' – Zeit für ein Backup.<button data-act="export">Export</button></div>';
+  return out;
+}
+
+// --- Schnelleingabe
+function renderEingabe() {
+  var t = today(), day = F.daySummary(S, t), gv = F.incomeStatement(S, U.monthOf(t));
+  var accRow = day.perAccount.filter(function (a) { return a.accountId === qe.accountId; })[0];
+  var amt = qe.amount ? qe.amount : '0';
+  var display = amt.replace(/^(\d+)/, function (m) { return Number(m).toLocaleString('de-DE'); });
+  var accounts = S.accounts.filter(function (a) { return !a.archived && a.type !== 'sparen' && a.type !== 'depot'; });
+  var cats = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
+  $('#app').innerHTML = (F.exportDue(S, t) ? '<div class="qe-top" style="color:var(--yellow)"><span>💾 Backup fällig</span><button class="chip" data-act="export" style="min-height:30px;padding:4px 12px">Export</button></div>' : '') +
+    '<div class="qe-top"><span>Heute: <b class="num" style="color:var(--text)">' + eur(day.spentToday) + '</b></span>' +
+    (accRow ? '<span>' + esc(accRow.name.replace(/ \(.*\)/, '')) + ' Rest: <b class="num ' + (accRow.rest < 0 ? 'neg' : 'pos') + '">' + eur(accRow.rest) + '</b></span>' : '') + '</div>' +
+    '<div class="amount num' + (qe.amount ? '' : ' zero') + '" id="amt">' + esc(display) + ' €</div>' +
+    '<div class="chips">' + accounts.map(function (a) { return '<button class="chip' + (a.id === qe.accountId ? ' on' : '') + '" data-acc="' + a.id + '">' + esc(a.name.replace(/ \(.*\)/, '')) + '</button>'; }).join('') + '</div>' +
+    '<div class="chips">' +
+      '<button class="chip' + (qe.date && qe.date !== t ? ' on' : '') + '" data-act="date">📅 ' + (qe.date && qe.date !== t ? shortDate(qe.date) : 'Heute') + '</button>' +
+      '<button class="chip' + (qe.note ? ' on' : '') + '" data-act="note">✏️ ' + (qe.note ? esc(qe.note.slice(0, 18)) : 'Notiz') + '</button>' +
+      '<button class="chip flag' + (qe.reimb ? ' on' : '') + '" data-act="reimb">↩️ Wird erstattet</button>' +
+    '</div>' +
+    '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
+    '<div class="cats' + (qe.amount ? '' : ' disabled') + '">' + cats.map(function (c) {
+      var p = c.soll ? Math.min(100, c.ist / c.soll * 100) : 0;
+      return '<button class="cat" data-cat="' + c.id + '"><span class="e">' + esc(c.icon) + '</span>' + esc(c.name) +
+        '<span class="rest num">' + (c.soll ? 'noch ' + eur(c.rest) : '') + '</span><span class="bar ' + pctClass(c.pct) + '" style="width:' + p + '%"></span></button>';
+    }).join('') + '</div>' +
+    '';
+}
+function pressKey(k) {
+  var a = qe.amount;
+  if (k === '⌫') a = a.slice(0, -1);
+  else if (k === ',') { if (a.indexOf(',') < 0) a = (a || '0') + ','; }
+  else {
+    if (a.indexOf(',') >= 0 && a.split(',')[1].length >= 2) return;
+    if (a.replace(',', '').length >= 8) return;
+    a = (a === '0' ? '' : a) + k;
+  }
+  qe.amount = a; haptic(); renderEingabe();
+}
+function saveQuick(catId) {
+  var cents = parseAmount(qe.amount);
+  if (!cents || cents <= 0) { var el = $('#amt'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); return; }
+  var t = F.quickExpense(S, { amount: cents, categoryId: catId, accountId: qe.accountId, note: qe.note, date: qe.date || today(), reimbursable: qe.reimb }, today());
+  save(); haptic();
+  var c = F.incomeStatement(S, U.monthOf(t.date)).categories.filter(function (x) { return x.id === catId; })[0];
+  var msg = eur(cents) + ' ' + cat(catId).name + (qe.reimb ? ' · als Forderung' : (c && c.soll ? ' · noch ' + eur(c.rest) : ''));
+  qe.amount = ''; qe.note = ''; qe.reimb = false; qe.date = null;
+  renderEingabe();
+  toast(msg, function () { F.deleteTransaction(S, t.id); save(); render(); });
+}
+
+// --- Monat (Budget, Erstattungen, Ziel)
+function renderMonat() {
+  var t = today(), m = U.monthOf(t), gv = F.incomeStatement(S, m), day = F.daySummary(S, t);
+  var zb = F.zeroBased(S, m, t), g = F.activeGoal(S), gs = g ? F.goalStatus(S, g, t) : null;
+  var variable = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
+  var vSoll = variable.reduce(function (s, c) { return s + c.soll; }, 0), vIst = variable.reduce(function (s, c) { return s + c.ist; }, 0);
+  var claims = F.openClaims(S);
+  var h = '<h1>' + esc(monthName(m)) + '</h1>' + banners();
+  if (!zb.balanced) h += '<div class="banner ' + (zb.toDistribute < 0 ? 'r' : 'y') + '">⚖️ ' + (zb.toDistribute < 0 ? 'Überplant: ' : 'Noch zu verteilen: ') + '<b class="num">' + eur(Math.abs(zb.toDistribute)) + '</b><button data-tab-go="konten">Ansehen</button></div>';
+  h += '<div class="card"><div class="muted small">Variable Ausgaben diesen Monat</div><div class="row"><span class="big num">' + eur(vIst) + '</span><span class="muted num">von ' + eur(vSoll) + '</span></div>' +
+    '<div class="bar"><i class="' + pctClass(vSoll ? vIst / vSoll * 100 : 0) + '" style="width:' + Math.min(100, vSoll ? vIst / vSoll * 100 : 0) + '%"></i></div>' +
+    '<div class="row small muted" style="margin-top:8px"><span>Einnahmen ' + eur(gv.income) + '</span><span>Sparquote ' + (gv.savingsRate == null ? '–' : gv.savingsRate.toFixed(1).replace('.', ',') + ' %') + '</span></div></div>';
+  h += '<div class="grid2">' + day.perAccount.map(function (a) {
+    return '<div class="card"><div class="muted small">' + esc(a.name.replace(/ \(.*\)/, '')) + '</div><div class="num" style="font-size:22px;font-weight:700" class="' + (a.rest < 0 ? 'neg' : '') + '">' + eur(a.rest) + '</div><div class="muted small">übrig von ' + eur(a.budget) + '</div></div>';
+  }).join('') + '</div>';
+  if (gs) {
+    h += '<h2>Aktives Ziel</h2><div class="card"><div class="row"><b>' + esc(gs.name) + '</b><span class="num">' + Math.round(gs.progress * 100) + ' %</span></div>' +
+      '<div class="bar"><i class="g" style="width:' + Math.min(100, gs.progress * 100) + '%"></i></div>' +
+      '<div class="small muted" style="margin-top:8px">' + (gs.type === 'schuldenfrei' ? 'Noch ' + eur(gs.remaining) + ' Schulden' : eur(gs.current) + ' von ' + eur(gs.target)) +
+      (gs.forecast && gs.forecast.date ? ' · Prognose: <b style="color:var(--text)">' + esc(monthName(gs.forecast.date)) + '</b>' : ' · keine Prognose möglich') + '</div></div>';
+  }
+  if (gv.lever) h += '<div class="banner b">🎯 Größter Sparhebel: <b>' + esc(gv.lever.name) + '</b>' + (gv.lever.reason === 'ueberschreitung' ? ' (' + eur(gv.lever.amount) + ' drüber)' : ' (' + Math.round(gv.lever.share) + ' % der variablen Ausgaben)') + '</div>';
+  h += '<h2>Kategorien</h2><div class="card list">' + variable.map(function (c) {
+    return '<div class="item"><span class="e">' + esc(c.icon) + '</span><div class="t"><div class="row"><span>' + esc(c.name) + '</span><span class="num small">' + eur(c.ist) + ' / ' + eur(c.soll) + '</span></div>' +
+      '<div class="bar"><i class="' + pctClass(c.pct) + '" style="width:' + Math.min(100, c.pct === Infinity ? 100 : c.pct) + '%"></i></div></div></div>';
+  }).join('') + '</div>';
+  h += '<h2>Offene Erstattungen · ' + eur(F.openClaimsTotal(S)) + '</h2>';
+  h += claims.length ? '<div class="card list">' + claims.map(function (c) {
+    return '<div class="item"><span class="e">↩️</span><div class="t"><div>' + esc(c.description) + '</div><div class="muted small">' + shortDate(c.date) + '</div></div><span class="num">' + eur(c.amount) + '</span><button class="btn sm" data-settle="' + c.id + '">Erstattet</button></div>';
+  }).join('') + '</div>' : '<div class="card empty">Keine offenen Erstattungen 🎉</div>';
+  $('#app').innerHTML = h;
+}
+function settleSheet(id) {
+  var c = U.byId(S.claims, id);
+  openSheet('<h3>Erstattung erhalten</h3><p class="muted">' + esc(c.description) + ' · offen ' + eur(c.amount) + '</p>' +
+    '<label class="f">Betrag erhalten</label><input id="sAmt" inputmode="decimal" value="' + centsToInput(c.amount) + '">' +
+    '<label class="f">Eingegangen auf</label><select id="sAcc">' + accountOptions(c.refundAccountId || 'acc_giro', function (a) { return a.type !== 'depot'; }) + '</select>' +
+    '<label class="f">Datum</label><input id="sDate" type="date" value="' + today() + '">' +
+    '<button class="btn" id="sOk">Als erstattet markieren</button><button class="btn sec" id="sNo">Abbrechen</button>', function (el) {
+    el.querySelector('#sNo').onclick = closeSheet;
+    el.querySelector('#sOk').onclick = function () {
+      var a = parseAmount(el.querySelector('#sAmt').value); if (!(a > 0)) { toast('Betrag prüfen'); return; }
+      F.settleClaim(S, id, el.querySelector('#sAcc').value, a, el.querySelector('#sDate').value || today());
+      save(); closeSheet(); render(); toast('Erstattung verbucht ✓');
+    };
+  });
+}
+
+// --- Verlauf
+function renderVerlauf() {
+  var m = hist.month || U.monthOf(today());
+  var txs = S.transactions.filter(function (t) { return U.monthOf(t.date) === m; })
+    .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  var h = '<div class="row"><button class="btn sm sec" data-month="-1">‹</button><h1 style="margin:6px 0">' + esc(monthName(m)) + '</h1><button class="btn sm sec" data-month="1">›</button></div>';
+  if (!txs.length) h += '<div class="card empty">Keine Buchungen in diesem Monat.</div>';
+  var lastDay = null, inner = '';
+  txs.forEach(function (t) {
+    if (t.date !== lastDay) { if (lastDay) inner += '</div>'; inner += '<div class="daysep">' + esc(dayName(t.date)) + '</div><div class="card list">'; lastDay = t.date; }
+    var icon, title, sub, amt, cls = '';
+    if (t.type === 'ausgabe') { icon = cat(t.categoryId).icon; title = cat(t.categoryId).name; sub = acc(t.accountId).name; amt = '−' + eur(t.amount); }
+    else if (t.type === 'einnahme') { icon = cat(t.categoryId).icon; title = cat(t.categoryId).name; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'pos'; }
+    else if (t.type === 'umbuchung') { icon = '🔁'; title = 'Umbuchung'; sub = acc(t.accountId).name + ' → ' + acc(t.toAccountId).name; amt = eur(t.amount); cls = 'muted'; }
+    else if (t.type === 'erstattung') { icon = '↩️'; title = 'Erstattung'; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'muted'; }
+    else { icon = '🛠️'; title = 'Korrektur'; sub = acc(t.accountId).name; amt = (t.amount > 0 ? '+' : '−') + eur(Math.abs(t.amount)); cls = 'muted'; }
+    inner += '<button class="item" style="width:100%;text-align:left" data-tx="' + t.id + '"><span class="e">' + esc(icon) + '</span><div class="t"><div>' + esc(title) +
+      (t.reimbursable ? '<span class="tag y">erstattbar</span>' : '') + (t.standingOrderId ? '<span class="tag">Dauerauftrag</span>' : '') + '</div><div class="muted small">' + esc(t.note ? t.note + ' · ' + sub : sub) + '</div></div><span class="num ' + cls + '">' + amt + '</span></button>';
+  });
+  if (lastDay) inner += '</div>';
+  $('#app').innerHTML = h + inner;
+}
+function txSheet(id) {
+  var t = U.byId(S.transactions, id);
+  openSheet('<h3>Buchung</h3><p class="muted">' + shortDate(t.date) + ' · ' + esc(t.type) + ' · ' + eur(Math.abs(t.amount)) + (t.note ? '<br>' + esc(t.note) : '') + '</p>' +
+    '<button class="btn danger" id="tDel">Löschen</button><button class="btn sec" id="tNo">Schließen</button>', function (el) {
+    el.querySelector('#tNo').onclick = closeSheet;
+    el.querySelector('#tDel').onclick = function () {
+      var copy = U.clone(t), claim = t.claimId ? U.clone(U.byId(S.claims, t.claimId)) : null;
+      F.deleteTransaction(S, id); save(); closeSheet(); render();
+      toast('Buchung gelöscht', function () { S.transactions.push(copy); if (claim && !U.byId(S.claims, claim.id)) S.claims.push(claim); save(); render(); });
+    };
+  });
+}
+
+// --- Konten & Daueraufträge
+var TYPE_LABEL = { giro: 'Giro', budget: 'Budget', sparen: 'Sparen', depot: 'Depot', schulden: 'Schulden' };
+function renderKonten() {
+  var t = today(), m = U.monthOf(t), bs = F.balanceSheet(S, t), zb = F.zeroBased(S, m, t);
+  var h = '<h1>Konten</h1><div class="card"><div class="muted small">Nettovermögen</div><div class="big num ' + (bs.netWorth < 0 ? 'neg' : '') + '">' + eur(bs.netWorth) + '</div>' +
+    '<div class="small muted num">Vermögen ' + eur(bs.totalAssets) + ' · Schulden ' + eur(bs.totalLiabilities) + '</div></div>' +
+    '<button class="btn" data-act="transfer">🔁 Umbuchung</button>';
+  h += '<h2>Kontostände</h2><div class="card list">' + S.accounts.filter(function (a) { return !a.archived; }).map(function (a) {
+    var b = F.accountBalance(S, a.id, t) + (a.type === 'depot' ? F.depotValue(S) : 0);
+    return '<button class="item" style="width:100%;text-align:left" data-account="' + a.id + '"><div class="t"><div>' + esc(a.name) + '</div><div class="muted small">' + TYPE_LABEL[a.type] + (a.interestRate ? ' · ' + String(a.interestRate).replace('.', ',') + ' % p. a.' : '') + '</div></div><span class="num ' + (b < 0 ? 'neg' : '') + '">' + eur(b) + '</span></button>';
+  }).join('') + '</div>';
+  h += '<h2>Daueraufträge · ' + esc(monthName(m)) + '</h2>';
+  h += '<div class="banner ' + (zb.balanced ? 'b' : zb.toDistribute < 0 ? 'r' : 'y') + '">' + (zb.balanced ? '✅ Alles verteilt (Netto − Zuweisungen = 0)' : (zb.toDistribute < 0 ? '⚠️ Überplant um ' : '⚖️ Noch zu verteilen: ') + '<b class="num">&nbsp;' + eur(Math.abs(zb.toDistribute)) + '</b>') + '</div>';
+  var rec = F.recommendation(S, t);
+  if (rec.actions.length) h += '<div class="card small">' + rec.actions.map(function (a) { return '<div>💡 ' + esc(a.text) + '</div>'; }).join('') + '</div>';
+  h += '<div class="card list">' + S.standingOrders.map(function (so) {
+    var to = so.toAccountId ? acc(so.toAccountId).name : (so.payee || cat(so.categoryId).name);
+    var from = so.fromAccountId ? acc(so.fromAccountId).name : (so.payee || 'Extern');
+    var rh = { monatlich: 'monatlich', quartalsweise: 'quartalsweise', jaehrlich: 'jährlich' }[so.rhythm];
+    var notYet = so.startMonth && so.startMonth > m;
+    return '<button class="item" style="width:100%;text-align:left;' + (so.active ? '' : 'opacity:.5') + '" data-so="' + so.id + '"><div class="t"><div>' + esc(so.name) + (notYet ? '<span class="tag">ab ' + esc(monthName(so.startMonth)) + '</span>' : '') + (so.untilPaidOff ? '<span class="tag">bis getilgt</span>' : '') + '</div>' +
+      '<div class="muted small">' + esc(from) + ' → ' + esc(to) + ' · ' + rh + ' am ' + so.day + '.</div></div><div style="text-align:right"><div class="num ' + (F.monthlyEquivalent(so) && !so.fromAccountId ? 'pos' : '') + '">' + eur(so.amount) + '</div>' +
+      (so.rhythm !== 'monatlich' ? '<div class="muted small num">≈ ' + eur(F.monthlyEquivalent(so)) + '/Monat</div>' : '') + '</div></button>';
+  }).join('') + '</div><button class="btn sec" data-act="newSo">+ Dauerauftrag</button>';
+  $('#app').innerHTML = h;
+}
+function transferSheet() {
+  openSheet('<h3>Umbuchung</h3><p class="muted small">Zählt nicht als Ausgabe (z. B. Tilgung, Sparen).</p>' +
+    '<label class="f">Von</label><select id="uFrom">' + accountOptions('acc_giro') + '</select>' +
+    '<label class="f">Nach</label><select id="uTo">' + accountOptions('acc_kk') + '</select>' +
+    '<label class="f">Betrag</label><input id="uAmt" inputmode="decimal" placeholder="0,00">' +
+    '<label class="f">Datum</label><input id="uDate" type="date" value="' + today() + '">' +
+    '<label class="f">Notiz</label><input id="uNote" placeholder="optional">' +
+    '<button class="btn" id="uOk">Umbuchen</button><button class="btn sec" id="uNo">Abbrechen</button>', function (el) {
+    el.querySelector('#uNo').onclick = closeSheet;
+    el.querySelector('#uOk').onclick = function () {
+      var a = parseAmount(el.querySelector('#uAmt').value);
+      try { F.transfer(S, el.querySelector('#uFrom').value, el.querySelector('#uTo').value, a, el.querySelector('#uDate').value || today(), el.querySelector('#uNote').value); }
+      catch (e) { toast(e.message); return; }
+      save(); closeSheet(); render(); toast('Umgebucht ✓');
+    };
+  });
+}
+function accountSheet(id) {
+  var a = acc(id), b = F.accountBalance(S, id, today());
+  openSheet('<h3>' + esc(a.name) + '</h3><label class="f">Name</label><input id="aName" value="' + esc(a.name) + '"><p class="muted small">Neuen Kontostand eintragen. Die Differenz wird als Korrektur gebucht (keine Ausgabe).</p>' +
+    '<label class="f">Kontostand' + (a.type === 'depot' ? ' (Verrechnungskonto, ohne Wertpapiere)' : '') + '</label><input id="aBal" inputmode="decimal" value="' + (b / 100).toFixed(2).replace('.', ',') + '">' +
+    (a.type === 'schulden' || a.type === 'giro' ? '<label class="f">Sollzins p. a. in %</label><input id="aRate" inputmode="decimal" value="' + (a.interestRate != null ? String(a.interestRate).replace('.', ',') : '') + '" placeholder="unbekannt">' : '') +
+    '<button class="btn" id="aOk">Speichern</button><button class="btn sec" id="aNo">Abbrechen</button>', function (el) {
+    el.querySelector('#aNo').onclick = closeSheet;
+    el.querySelector('#aOk').onclick = function () {
+      var v = parseAmount(el.querySelector('#aBal').value); if (isNaN(v)) { toast('Betrag prüfen'); return; }
+      F.setBalance(S, id, v, today());
+      var nm = el.querySelector('#aName').value.trim(); if (nm) a.name = nm;
+      var r = el.querySelector('#aRate'); if (r) { var rv = r.value.trim(); a.interestRate = rv ? Number(rv.replace(',', '.')) : null; }
+      save(); closeSheet(); render(); toast('Gespeichert ✓');
+    };
+  });
+}
+function soSheet(id) {
+  var so = id ? U.byId(S.standingOrders, id) : { name: '', amount: 0, fromAccountId: 'acc_giro', toAccountId: null, categoryId: 'cat_vertraege', payee: '', rhythm: 'monatlich', day: 2, startMonth: U.monthOf(today()), active: true };
+  var target = so.toAccountId ? 'acc:' + so.toAccountId : 'cat:' + (so.categoryId || 'cat_sonstiges');
+  var isIncome = id && !so.fromAccountId;
+  var targets = '<optgroup label="Konto (Umbuchung)">' + S.accounts.map(function (a) { return '<option value="acc:' + a.id + '"' + (target === 'acc:' + a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</optgroup>' +
+    '<optgroup label="Empfänger extern (Ausgabe-Kategorie)">' + S.categories.filter(function (c) { return c.kind !== 'einnahme'; }).map(function (c) { return '<option value="cat:' + c.id + '"' + (target === 'cat:' + c.id ? ' selected' : '') + '>' + esc(c.icon + ' ' + c.name) + '</option>'; }).join('') + '</optgroup>';
+  openSheet('<h3>' + (id ? 'Dauerauftrag bearbeiten' : 'Neuer Dauerauftrag') + '</h3>' +
+    '<label class="f">Name</label><input id="dName" value="' + esc(so.name) + '">' +
+    '<label class="f">Betrag</label><input id="dAmt" inputmode="decimal" value="' + centsToInput(so.amount) + '">' +
+    (isIncome ? '' : '<label class="f">Von Konto</label><select id="dFrom">' + accountOptions(so.fromAccountId) + '</select>' +
+      '<label class="f">Ziel</label><select id="dTo">' + targets + '</select>' +
+      '<label class="f">Empfänger (bei externer Zahlung)</label><input id="dPayee" value="' + esc(so.payee || '') + '">') +
+    '<div class="grid2"><div><label class="f">Rhythmus</label><select id="dRh">' + ['monatlich', 'quartalsweise', 'jaehrlich'].map(function (r) { return '<option value="' + r + '"' + (so.rhythm === r ? ' selected' : '') + '>' + { monatlich: 'monatlich', quartalsweise: 'quartalsweise', jaehrlich: 'jährlich' }[r] + '</option>'; }).join('') + '</select></div>' +
+    '<div><label class="f">Ausführungstag</label><input id="dDay" type="number" min="1" max="31" inputmode="numeric" value="' + so.day + '"></div></div>' +
+    '<label class="f">Erste Ausführung (Monat)</label><input id="dStart" type="month" value="' + esc(so.startMonth || '') + '">' +
+    '<label class="f" style="display:flex;gap:10px;align-items:center"><input id="dActive" type="checkbox" style="width:22px;height:22px"' + (so.active ? ' checked' : '') + '> aktiv</label>' +
+    '<button class="btn" id="dOk">Speichern</button>' + (id ? '<button class="btn danger" id="dDel">Löschen</button>' : '') + '<button class="btn sec" id="dNo">Abbrechen</button>', function (el) {
+    el.querySelector('#dNo').onclick = closeSheet;
+    el.querySelector('#dOk').onclick = function () {
+      var amt = parseAmount(el.querySelector('#dAmt').value), day = +el.querySelector('#dDay').value;
+      if (!(amt > 0) || !(day >= 1 && day <= 31) || !el.querySelector('#dName').value.trim()) { toast('Name, Betrag und Tag prüfen'); return; }
+      var upd = { id: id || undefined, name: el.querySelector('#dName').value.trim(), amount: amt, rhythm: el.querySelector('#dRh').value, day: day,
+        startMonth: el.querySelector('#dStart').value || U.monthOf(today()), active: el.querySelector('#dActive').checked };
+      if (!isIncome) {
+        var tv = el.querySelector('#dTo').value.split(':');
+        upd.fromAccountId = el.querySelector('#dFrom').value;
+        upd.toAccountId = tv[0] === 'acc' ? tv[1] : null; upd.categoryId = tv[0] === 'cat' ? tv[1] : null;
+        upd.payee = el.querySelector('#dPayee').value.trim() || null;
+        if (upd.toAccountId === upd.fromAccountId) { toast('Von- und Zielkonto gleich'); return; }
+      }
+      if (!id) delete upd.id;
+      F.upsertStandingOrder(S, upd, today()); save(); closeSheet(); render(); toast('Gespeichert ✓');
+    };
+    if (id) el.querySelector('#dDel').onclick = function () {
+      confirmSheet('Dauerauftrag löschen?', esc(so.name) + ' wird entfernt. Bereits gebuchte Zahlungen bleiben.', 'Löschen', true, function () { F.deleteStandingOrder(S, id); save(); render(); });
+    };
+  });
+}
+
+// --- Mehr: Sync, Ziele, Kategorien
+function renderMehr() {
+  var t = today();
+  var h = '<h1>Mehr</h1>' + banners() + '<h2>Sync zwischen Geräten</h2><div class="card"><p style="margin-top:0" class="small muted">Export speichern (z. B. in iCloud Drive), auf dem anderen Gerät importieren. Letzter Export: <b style="color:var(--text)">' + (S.meta.lastExport ? shortDate(S.meta.lastExport) : 'noch nie') + '</b></p>' +
+    '<div class="grid2"><button class="btn" data-act="export">💾 Export JSON</button><button class="btn sec" data-act="import">📂 Import JSON</button></div></div>';
+  h += '<h2>Ziele (eins aktiv)</h2><div class="card list">' + S.goals.slice().sort(function (a, b) { return a.order - b.order; }).map(function (g) {
+    var st = F.goalStatus(S, g, t), on = S.meta.activeGoalId === g.id;
+    var detail = st.unset ? 'Zielbetrag noch nicht festgelegt – tippen zum Eintragen' : st.type === 'schuldenfrei' ? 'Noch ' + eur(st.remaining) : eur(st.current) + ' / ' + eur(st.target);
+    if (st.forecast && st.forecast.date) detail += ' · Prognose ' + monthName(st.forecast.date);
+    if (st.requiredRate && !st.reached) detail += ' · nötig ' + eur(st.requiredRate) + '/Monat' + (st.onTrack ? ' ✓' : ' (geplant ' + eur(st.monthlyRate) + ')');
+    return '<button class="item" style="width:100%;text-align:left" data-goal="' + g.id + '"><span class="e">' + (st.reached ? '✅' : on ? '🎯' : g.order + '.') + '</span><div class="t"><div>' + esc(g.name) + (on ? '<span class="tag y">aktiv</span>' : '') + '</div>' +
+      '<div class="muted small" style="white-space:normal">' + esc(detail) + '</div><div class="bar"><i class="g" style="width:' + Math.min(100, st.progress * 100) + '%"></i></div></div></button>';
+  }).join('') + '</div>';
+  var next = F.nextGoalSuggestion(S, t), act = F.activeGoal(S);
+  if (act && next && F.goalStatus(S, act, t).reached && next.id !== act.id) h += '<div class="banner b">🎉 Ziel erreicht! Nächster Vorschlag: <b>' + esc(next.name) + '</b><button data-goal-activate="' + next.id + '">Aktivieren</button></div>';
+  h += '<h2>Kategorien</h2><div class="card list">' + S.categories.filter(function (c) { return c.kind === 'variabel'; }).map(function (c) {
+    return '<button class="item" style="width:100%;text-align:left" data-catedit="' + c.id + '"><span class="e">' + esc(c.icon) + '</span><div class="t"><div>' + esc(c.name) + '</div><div class="muted small">' + esc(acc(c.accountId).name) + '</div></div><span class="num">' + eur(c.budget) + '</span></button>';
+  }).join('') + '</div><button class="btn sec" data-act="newCat">+ Kategorie</button>';
+  var env = F.envelopeCheck(S, U.monthOf(t)).filter(function (e) { return !e.balanced; });
+  env.forEach(function (e) { h += '<div class="banner y" style="margin-top:10px">⚖️ ' + esc(e.name) + ': Budgets ' + eur(e.budgets) + ' ≠ Zufluss ' + eur(e.funding) + '</div>'; });
+  h += '<h2>App</h2><div class="card small muted">Zum Homescreen: In Safari auf „Teilen“ → „Zum Home-Bildschirm“. Deine Daten bleiben nur auf diesem Gerät (localStorage).</div>' +
+    '<button class="btn danger" data-act="reset">Alle Daten löschen</button>';
+  $('#app').innerHTML = h;
+}
+function goalSheet(id) {
+  var g = U.byId(S.goals, id), on = S.meta.activeGoalId === id, f = '';
+  if (g.type === 'ruecklagen' || g.type === 'wohnung') f = '<label class="f">Zielbetrag</label><input id="gT" inputmode="decimal" placeholder="nicht festgelegt" value="' + (g.target ? centsToInput(g.target) : '') + '">' +
+    '<label class="f">Zieljahr (bis Dezember)</label><input id="gY" type="number" inputmode="numeric" placeholder="optional" value="' + (g.targetYear || '') + '">';
+  if (g.type === 'notgroschen') f = '<label class="f">Ziel in Monatsausgaben</label><input id="gM" type="number" inputmode="decimal" min="1" step="0.5" value="' + (g.months || 3) + '">';
+  if (g.type === 'schuldenfrei') f = '<p class="muted small">Startschulden: ' + eur(g.startDebt) + '. Fortschritt = getilgt / Startschulden.</p>';
+  openSheet('<h3>' + esc(g.name) + '</h3>' + f + '<button class="btn" id="gOk">Speichern</button>' + (on ? '' : '<button class="btn sec" id="gAct">Als aktives Ziel setzen</button>') + '<button class="btn sec" id="gNo">Abbrechen</button>', function (el) {
+    el.querySelector('#gNo').onclick = closeSheet;
+    var act = el.querySelector('#gAct'); if (act) act.onclick = function () { F.setActiveGoal(S, id); save(); closeSheet(); render(); toast('Aktives Ziel: ' + g.name); };
+    el.querySelector('#gOk').onclick = function () {
+      var upd = {};
+      var tI = el.querySelector('#gT'), yI = el.querySelector('#gY'), mI = el.querySelector('#gM');
+      if (tI) { var tv = tI.value.trim() ? parseAmount(tI.value) : null; if (tv !== null && !(tv > 0)) { toast('Zielbetrag prüfen'); return; } upd.target = tv; }
+      if (yI) { var yv = yI.value.trim() ? +yI.value : null; if (yv !== null && !(yv >= +today().slice(0, 4))) { toast('Zieljahr prüfen'); return; } upd.targetYear = yv; }
+      if (mI) { var mv = Number(String(mI.value).replace(',', '.')); if (!(mv > 0)) { toast('Monate prüfen'); return; } upd.months = mv; }
+      F.updateGoal(S, id, upd); save(); closeSheet(); render(); toast('Gespeichert ✓');
+    };
+  });
+}
+function catSheet(id) {
+  var c = id ? U.byId(S.categories, id) : { name: '', icon: '🏷️', budget: 0, accountId: 'acc_alltag', kind: 'variabel' };
+  openSheet('<h3>' + (id ? 'Kategorie bearbeiten' : 'Neue Kategorie') + '</h3>' +
+    '<div class="grid2" style="grid-template-columns:80px 1fr"><div><label class="f">Symbol</label><input id="kIcon" value="' + esc(c.icon) + '" style="text-align:center"></div><div><label class="f">Name</label><input id="kName" value="' + esc(c.name) + '"></div></div>' +
+    '<label class="f">Monatsbudget</label><input id="kBud" inputmode="decimal" value="' + centsToInput(c.budget) + '">' +
+    '<label class="f">Bezahlt von (Budget-Konto)</label><select id="kAcc">' + accountOptions(c.accountId, function (a) { return a.type === 'budget' || a.type === 'giro'; }) + '</select>' +
+    '<button class="btn" id="kOk">Speichern</button><button class="btn sec" id="kNo">Abbrechen</button>', function (el) {
+    el.querySelector('#kNo').onclick = closeSheet;
+    el.querySelector('#kOk').onclick = function () {
+      var name = el.querySelector('#kName').value.trim(), bud = el.querySelector('#kBud').value.trim() ? parseAmount(el.querySelector('#kBud').value) : 0;
+      if (!name || isNaN(bud) || bud < 0) { toast('Name und Budget prüfen'); return; }
+      var upd = { name: name, icon: el.querySelector('#kIcon').value.trim() || '🏷️', budget: bud, accountId: el.querySelector('#kAcc').value };
+      if (id) Object.assign(c, upd); else S.categories.push(Object.assign({ id: 'cat_' + Date.now().toString(36), kind: 'variabel' }, upd));
+      save(); closeSheet(); render(); toast('Gespeichert ✓');
+    };
+  });
+}
+
+// ---------------------------------------------------------------- Export / Import
+function doExport() {
+  var ex = F.exportJSON(S, today()); save();
+  var blob = new Blob([ex.content], { type: 'application/json' });
+  var file = typeof File !== 'undefined' ? new File([blob], ex.filename, { type: 'application/json' }) : null;
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: ex.filename }).catch(function () {});
+  } else {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = ex.filename;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  toast('Export: ' + ex.filename); render();
+}
+document.getElementById('importFile').addEventListener('change', function (e) {
+  var f = e.target.files[0]; if (!f) return;
+  var r = new FileReader();
+  r.onload = function () {
+    var res = F.parseImport(String(r.result)); e.target.value = '';
+    if (!res.ok) { openSheet('<h3>Import nicht möglich</h3><p class="muted">' + res.errors.map(esc).join('<br>') + '</p><button class="btn sec" id="xNo">OK</button>', function (el) { el.querySelector('#xNo').onclick = closeSheet; }); return; }
+    var n = res.state.transactions.length;
+    if (!res.state.meta.onboarded) { // Startdatei: noch nicht eingerichtet → Kontostände bestätigen
+      var go = function () { S = res.state; closeSheet(); renderBalanceStep(); toast('Startdatei geladen – Kontostände prüfen'); };
+      if (S && S.meta.onboarded) return confirmSheet('Daten überschreiben?', 'Die Startdatei ersetzt <b>alle Daten auf diesem Gerät</b>.', 'Überschreiben', true, go);
+      return go();
+    }
+    confirmSheet('Daten überschreiben?', 'Die Datei „' + esc(f.name) + '“ enthält ' + n + ' Buchungen (Export vom ' + (res.state.meta.lastExport ? shortDate(res.state.meta.lastExport) : '?') + ').<br><b>Alle Daten auf diesem Gerät werden ersetzt.</b>', 'Überschreiben', true, function () {
+      S = res.state; save();
+      $('#tabs').style.display = ''; qe.accountId = S.meta.defaultAccountId;
+      F.runStandingOrders(S, today()); save(); view = 'eingabe'; render(); toast('Import erfolgreich ✓');
+    });
+  };
+  r.readAsText(f);
+});
+
+// ---------------------------------------------------------------- Event-Delegation
+document.getElementById('app').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  var d = b.dataset;
+  if (d.key) return pressKey(d.key);
+  if (d.cat) return saveQuick(d.cat);
+  if (d.acc) { qe.accountId = d.acc; return renderEingabe(); }
+  if (d.settle) return settleSheet(d.settle);
+  if (d.tx) return txSheet(d.tx);
+  if (d.account) return accountSheet(d.account);
+  if (d.so) return soSheet(d.so);
+  if (d.catedit) return catSheet(d.catedit);
+  if (d.tabGo) { view = d.tabGo; return render(); }
+  if (d.month) { hist.month = U.addMonths(hist.month || U.monthOf(today()), +d.month); return renderVerlauf(); }
+  if (d.goal) return goalSheet(d.goal);
+  if (d.goalActivate) { F.setActiveGoal(S, d.goalActivate); save(); render(); return toast('Aktives Ziel: ' + U.byId(S.goals, d.goalActivate).name); }
+  switch (d.act) {
+    case 'export': return doExport();
+    case 'import': return $('#importFile').click();
+    case 'transfer': return transferSheet();
+    case 'newSo': return soSheet(null);
+    case 'newCat': return catSheet(null);
+    case 'reimb': qe.reimb = !qe.reimb; return renderEingabe();
+    case 'note':
+      return openSheet('<h3>Notiz</h3><input id="nTxt" value="' + esc(qe.note) + '" placeholder="z. B. Bäcker, Dienstreise Hamburg"><button class="btn" id="nOk">Übernehmen</button>', function (el) {
+        var i = el.querySelector('#nTxt'); setTimeout(function () { i.focus(); }, 50);
+        el.querySelector('#nOk').onclick = function () { qe.note = i.value.trim(); closeSheet(); renderEingabe(); };
+      });
+    case 'date':
+      return openSheet('<h3>Datum</h3><input id="dtIn" type="date" value="' + (qe.date || today()) + '" max="' + today() + '"><button class="btn" id="dtOk">Übernehmen</button>', function (el) {
+        el.querySelector('#dtOk').onclick = function () { qe.date = el.querySelector('#dtIn').value || null; closeSheet(); renderEingabe(); };
+      });
+    case 'reset':
+      return confirmSheet('Alle Daten löschen?', 'Buchungen, Konten und Einstellungen auf diesem Gerät werden gelöscht. Vorher exportieren!', 'Endgültig löschen', true, function () {
+        localStorage.removeItem(F.STORAGE_KEY); init();
+      });
+  }
+});
+
+// ---------------------------------------------------------------- Homescreen: Icon + Manifest
+(function () {
+  try {
+    var c = document.createElement('canvas'); c.width = c.height = 180; var x = c.getContext('2d');
+    var g = x.createLinearGradient(0, 0, 180, 180); g.addColorStop(0, '#1e3a8a'); g.addColorStop(1, '#0b0f17');
+    x.fillStyle = g; x.fillRect(0, 0, 180, 180);
+    x.fillStyle = '#4f8cff'; x.font = 'bold 104px -apple-system, Helvetica, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('€', 90, 96);
+    var icon = c.toDataURL('image/png');
+    document.getElementById('touchIcon').href = icon;
+    var manifest = { name: 'Finanzen', short_name: 'Finanzen', display: 'standalone', background_color: '#0b0f17', theme_color: '#0b0f17', start_url: location.href.split('#')[0], icons: [{ src: icon, sizes: '180x180', type: 'image/png' }] };
+    document.getElementById('manifestLink').href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+  } catch (e) { /* ohne Icon weiter */ }
+})();
+
+window.__app = { get state() { return S; }, render: render, setView: function (v) { view = v; render(); } };
+init();
+})();
+</script>
+</body>
+</html>

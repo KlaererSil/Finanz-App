@@ -1503,6 +1503,14 @@ var quoteState = { running: false, last: null };
 function refreshQuotes() {
   if (!S || !S.positions.length || quoteState.running) { if (S) { F.runSavingsPlan(S, today()); save(); } return Promise.resolve(); }
   quoteState.running = true;
+  // Kürzel ohne Währung (Prüfung beim Speichern gescheitert): Währung jetzt nachholen
+  var noCur = S.positions.filter(function (p) { return p.symbol && !p.currency && !F.isCryptoPos(p); });
+  var pCur = Promise.all(noCur.map(function (p) {
+    return fetchJSON(F.quoteChartUrl(p.symbol)).then(F.chartInfo).then(function (ci) { if (ci && ci.currency) p.currency = ci.currency; }).catch(function () {});
+  }));
+  return pCur.then(function () { return refreshQuotesNow(); });
+}
+function refreshQuotesNow() {
   var syms = F.quoteSymbols(S), chunks = [];
   for (var i = 0; i < syms.length; i += 20) chunks.push(syms.slice(i, i + 20));
   var pY = Promise.all(chunks.map(function (c) { return fetchJSON(F.quoteSparkUrl(c)).then(F.sparkPrices).catch(function () { return {}; }); }))
@@ -1527,7 +1535,7 @@ function quoteLabel() {
 }
 
 // ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
-var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
 var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
 function changelogHtml() {
   var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
@@ -1799,12 +1807,14 @@ function mapSymbolsSheet(depId) {
         var sym = el.querySelector('[data-sym="' + p.id + '"]').value.trim().toUpperCase();
         if (!sym) { delete p.symbol; delete p.currency; return Promise.resolve(true); }
         if (sym === p.symbol && p.currency) return Promise.resolve(true);
-        return check(sym).then(function (ci) { if (!ci) return false; p.symbol = sym; p.currency = ci.currency; return true; }).catch(function () { return false; });
+        // Eingabe immer speichern – auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung wird dann beim nächsten Kursabruf nachgeholt.
+        p.symbol = sym; delete p.currency;
+        return check(sym).then(function (ci) { if (!ci) return false; p.currency = ci.currency; return true; }).catch(function () { return false; });
       });
       Promise.all(jobs).then(function (ok) {
         var bad = ok.filter(function (x) { return !x; }).length;
         save(); closeSheet(); render(); refreshQuotes();
-        toast(bad ? bad + ' Kürzel nicht gefunden – bitte prüfen' : 'Kürzel gespeichert ✓');
+        toast(bad ? 'Kürzel gespeichert. ' + bad + ' davon konnte ich bei Yahoo gerade nicht prüfen, sie bekommen noch keinen Live-Kurs.' : 'Kürzel gespeichert ✓');
       });
     };
   });

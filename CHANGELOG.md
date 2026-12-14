@@ -2,6 +2,11 @@
 
 Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
+## Revision 2026-12-14
+
+### Depot
+- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.
+
 ## Revision 2026-12-13
 
 ### Depot

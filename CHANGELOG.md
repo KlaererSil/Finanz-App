@@ -24,6 +24,11 @@ Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 - Erinnerungsabstand unter „Mehr“ einstellbar (Standard 7 Tage). Zusätzlich Erinnerung nach 30 neuen Buchungen seit dem letzten Export, abschaltbar. Neu: „Später“ blendet die Erinnerung bis morgen aus. Auf dem iPad steht sie auch in der Übersicht.
 - Neu: Gerät als Haupt- oder Zweitgerät festlegen. Das Zweitgerät (iPad) fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur an den Export, wenn dort etwas geändert wurde.
 
+### Forderungen und Schulden
+- Neu: Forderungen ohne vorherige Ausgabe selbst anlegen (z. B. Rückzahlung einer Versicherung oder Geld von Freunden). Sie zählen im Monat des Anlegens als Einnahme und sofort im Vermögen; der Geldeingang ist neutral.
+- Neu: Schulden an Personen erfassen. Sie zählen als Ausgabe (ohne Budget) und als Verbindlichkeit; das Bezahlen ist neutral.
+- Offene Einträge unter „Monat“, „Mehr“ und in der Bilanz, antippen zum Ändern oder Löschen. Die Übersicht zeigt offene Forderungen und Schulden.
+
 ### Buchungen
 - Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).
 - Fehler behoben: Auf dem iPhone sprang die Tab-Leiste in Ansichten mit wenig Inhalt (z. B. Verlauf) nach oben.

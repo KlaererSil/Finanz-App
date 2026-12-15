@@ -250,7 +250,7 @@ nav.tabs button.wide{display:none}
 
   var RHYTHM_MONTHS = { monatlich: 1, quartalsweise: 3, jaehrlich: 12 };
   var ACCOUNT_TYPES = ['giro', 'budget', 'sparen', 'depot', 'schulden'];
-  var TX_TYPES = ['ausgabe', 'einnahme', 'umbuchung', 'erstattung', 'korrektur'];
+  var TX_TYPES = ['ausgabe', 'einnahme', 'umbuchung', 'erstattung', 'korrektur', 'forderung', 'schuld', 'zahlung'];
 
   // ---------------------------------------------------------------- Leere Grundstruktur
   // Enthält KEINE persönlichen Daten. Persönliche Startwerte kommen per Import (finanzen-start.json)
@@ -443,7 +443,7 @@ nav.tabs button.wide{display:none}
   function exportDue(state, today, opt) { return backupStatus(state, today, opt).due; }
 
   // ---------------------------------------------------------------- Verlauf: Suche und Filter (15.12.2026)
-  var TX_LABEL = { ausgabe: 'Ausgabe', einnahme: 'Einnahme', umbuchung: 'Umbuchung', erstattung: 'Erstattung', korrektur: 'Korrektur' };
+  var TX_LABEL = { ausgabe: 'Ausgabe', einnahme: 'Einnahme', umbuchung: 'Umbuchung', erstattung: 'Erstattung', korrektur: 'Korrektur', forderung: 'Forderung', schuld: 'Schuld', zahlung: 'Zahlung' };
   function normText(s) {
     return String(s == null ? '' : s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
   }
@@ -482,8 +482,8 @@ nav.tabs button.wide{display:none}
   function sumTransactions(list) {
     var r = { count: list.length, expenses: 0, income: 0, transfers: 0, corrections: 0 };
     list.forEach(function (t) {
-      if (t.type === 'ausgabe') r.expenses += t.amount;
-      else if (t.type === 'einnahme' || t.type === 'erstattung') r.income += t.amount;
+      if (t.type === 'ausgabe' || t.type === 'schuld' || t.type === 'zahlung') r.expenses += t.amount;
+      else if (t.type === 'einnahme' || t.type === 'erstattung' || t.type === 'forderung') r.income += t.amount;
       else if (t.type === 'umbuchung') r.transfers += t.amount;
       else r.corrections += t.amount;
     });
@@ -492,9 +492,9 @@ nav.tabs button.wide{display:none}
     r.onlyTransfers = onlyTransfers;
     return r;
   }
-  // GuV-Ausgaben eines Monats bis einschließlich Tag `day` (ohne erstattbare Ausgaben, wie in der GuV)
+  // GuV-Ausgaben eines Monats bis einschließlich Tag `day` (ohne erstattbare Ausgaben, mit Schulden an Personen, wie in der GuV)
   function expensesUpTo(state, month, day) {
-    return state.transactions.filter(function (t) { return t.type === 'ausgabe' && !t.reimbursable && monthOf(t.date) === month && +t.date.slice(8, 10) <= day; })
+    return state.transactions.filter(function (t) { return ((t.type === 'ausgabe' && !t.reimbursable) || t.type === 'schuld') && monthOf(t.date) === month && +t.date.slice(8, 10) <= day; })
       .reduce(function (s, t) { return s + t.amount; }, 0);
   }
   /* Ausgaben-Kennzahl im Verlauf: laufender Monat bis heute ggü. Vormonat bis zum gleichen Tag
@@ -515,6 +515,9 @@ nav.tabs button.wide{display:none}
    *  umbuchung  : accountId −, toAccountId +    → neutral (keine Ausgabe)
    *  erstattung : accountId +amount             → neutral, schließt Forderung
    *  korrektur  : accountId ±amount (signed)    → neutral, Kontostand angleichen
+   *  forderung  : kein Geldfluss (accountId = erwartetes Eingangskonto) → GuV-Einnahme, legt offene Forderung an
+   *  schuld     : kein Geldfluss (accountId = geplantes Zahlkonto)      → GuV-Ausgabe (ohne Budget), legt offene Schuld an
+   *  zahlung    : accountId −amount             → neutral, begleicht Schuld
    */
   function addTransaction(state, tx) {
     var t = {
@@ -529,7 +532,7 @@ nav.tabs button.wide{display:none}
       if (!byId(state.accounts, t.toAccountId)) throw new Error('Zielkonto fehlt');
       if (t.toAccountId === t.accountId) throw new Error('Von- und Zielkonto gleich');
     }
-    if (t.type === 'ausgabe' && !t.categoryId) throw new Error('Kategorie fehlt');
+    if ((t.type === 'ausgabe' || t.type === 'forderung' || t.type === 'schuld') && !t.categoryId) throw new Error('Kategorie fehlt');
     state.transactions.push(t);
     if (t.type === 'ausgabe' && t.reimbursable) {
       var c = { id: uid('clm'), description: t.note || catName(state, t.categoryId), amount: t.amount, date: t.date, txId: t.id, status: 'offen', settledDate: null, settledAmount: null };
@@ -549,9 +552,13 @@ nav.tabs button.wide{display:none}
   }
   function deleteTransaction(state, id) {
     var t = byId(state.transactions, id); if (!t) return false;
+    if ((t.type === 'forderung' || t.type === 'schuld') && t.claimId) {
+      var oc = byId(state.claims, t.claimId);
+      if (oc && oc.status !== 'offen') throw new Error(t.type === 'forderung' ? 'Erst den Geldeingang löschen' : 'Erst die Zahlung löschen');
+    }
     state.transactions = state.transactions.filter(function (x) { return x.id !== id; });
     // verknüpfte offene Forderung entfernen
-    if (t.claimId && t.type === 'erstattung') { // Erstattung gelöscht → Forderung wieder offen (sonst fehlt der Betrag im Vermögen)
+    if (t.claimId && (t.type === 'erstattung' || t.type === 'zahlung')) { // Erstattung gelöscht → Forderung wieder offen (sonst fehlt der Betrag im Vermögen)
       var c = byId(state.claims, t.claimId); if (c) { c.status = 'offen'; delete c.settledDate; delete c.settledAmount; }
     } else if (t.claimId) state.claims = state.claims.filter(function (c) { return !(c.id === t.claimId && c.status === 'offen'); });
     return true;
@@ -561,11 +568,17 @@ nav.tabs button.wide{display:none}
      weil sie an die abgeschlossene Forderung gebunden sind. Prüft alles vorher; bei Fehler bleibt die Buchung unverändert. */
   function updateTransaction(state, id, changes) {
     var t = byId(state.transactions, id); if (!t) throw new Error('Buchung fehlt');
+    if ((t.type === 'forderung' || t.type === 'schuld') && t.claimId) {
+      var cc = changes || {}, m = {};
+      ['amount', 'date', 'accountId', 'categoryId'].forEach(function (k) { if (cc[k] !== undefined) m[k] = cc[k]; });
+      if (cc.note !== undefined) m.description = cc.note;
+      updateClaim(state, t.claimId, m); return t;
+    }
     var n = clone(t), ch = changes || {};
     ['amount', 'date', 'accountId', 'toAccountId', 'categoryId', 'note'].forEach(function (k) { if (ch[k] !== undefined) n[k] = ch[k]; });
-    if (t.type === 'erstattung' && ch.amount !== undefined && ch.amount !== t.amount) throw new Error('Betrag einer Erstattung ist fest');
+    if ((t.type === 'erstattung' || t.type === 'zahlung') && ch.amount !== undefined && ch.amount !== t.amount) throw new Error('Betrag einer ' + TX_LABEL[t.type] + ' ist fest');
     if (t.type !== 'umbuchung') n.toAccountId = null;
-    if (t.type === 'umbuchung' || t.type === 'korrektur' || t.type === 'erstattung') n.categoryId = null;
+    if (t.type === 'umbuchung' || t.type === 'korrektur' || t.type === 'erstattung' || t.type === 'zahlung') n.categoryId = null;
     n.note = n.note || '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(n.date || '')) throw new Error('Datum ungültig');
     if (!Number.isInteger(n.amount) || (t.type === 'korrektur' ? n.amount === 0 : n.amount <= 0)) throw new Error('Betrag ungültig');
@@ -613,7 +626,8 @@ nav.tabs button.wide{display:none}
   function txEffect(t, accountId) {
     var e = 0;
     if (t.accountId === accountId) {
-      if (t.type === 'ausgabe' || t.type === 'umbuchung') e -= t.amount;
+      if (t.type === 'ausgabe' || t.type === 'umbuchung' || t.type === 'zahlung') e -= t.amount;
+      else if (t.type === 'forderung' || t.type === 'schuld') e += 0; // kein Geldfluss
       else e += t.amount; // einnahme, erstattung, korrektur (signed)
     }
     if (t.type === 'umbuchung' && t.toAccountId === accountId) e += t.amount;
@@ -734,11 +748,79 @@ nav.tabs button.wide{display:none}
   function deleteStandingOrder(state, id) { state.standingOrders = state.standingOrders.filter(function (s) { return s.id !== id; }); }
 
   // ---------------------------------------------------------------- Forderungen (Erstattungen)
-  function openClaims(state) { return state.claims.filter(function (c) { return c.status === 'offen'; }); }
+  // claim.kind: 'forderung' (andere schulden mir, Standard) oder 'schuld' (ich schulde anderen). manual = ohne vorherige Ausgabe angelegt.
+  function isDebt(c) { return c.kind === 'schuld'; }
+  function openClaims(state) { return state.claims.filter(function (c) { return c.status === 'offen' && !isDebt(c); }); }
   function openClaimsTotal(state) { return openClaims(state).reduce(function (s, c) { return s + c.amount; }, 0); }
+  function openDebts(state) { return state.claims.filter(function (c) { return c.status === 'offen' && isDebt(c); }); }
+  function openDebtsTotal(state) { return openDebts(state).reduce(function (s, c) { return s + c.amount; }, 0); }
+  function checkClaimInput(state, kind, n) {
+    if (kind !== 'forderung' && kind !== 'schuld') throw new Error('Art fehlt');
+    if (!String(n.description || '').trim()) throw new Error(kind === 'forderung' ? 'Von wem / wofür fehlt' : 'An wen / wofür fehlt');
+    if (!Number.isInteger(n.amount) || n.amount <= 0) throw new Error('Betrag muss > 0 sein');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n.date || '')) throw new Error('Datum ungültig');
+    if (!byId(state.accounts, n.accountId)) throw new Error('Konto fehlt');
+    var cat = byId(state.categories, n.categoryId); if (!cat) throw new Error('Kategorie fehlt');
+    if ((cat.kind === 'einnahme') !== (kind === 'forderung')) throw new Error('Kategorie passt nicht zur Art');
+  }
+  /* Forderung oder Schuld ohne vorherige Ausgabe anlegen (periodengerecht):
+     Forderung = Einnahme in der GuV im Monat des Datums + Forderung im Vermögen; Schuld = Ausgabe (ohne Budget) + Verbindlichkeit.
+     input = { kind, description, amount, date, accountId, categoryId, note } */
+  function addClaim(state, input) {
+    var kind = input.kind || 'forderung';
+    var n = { description: String(input.description || '').trim(), amount: input.amount, date: input.date, accountId: input.accountId,
+      categoryId: input.categoryId || (kind === 'forderung' ? 'cat_einnahme_sonst' : 'cat_sonstiges'), note: input.note || '' };
+    checkClaimInput(state, kind, n);
+    var c = { id: uid(kind === 'forderung' ? 'clm' : 'dbt'), kind: kind, manual: true, description: n.description, note: n.note, amount: n.amount, date: n.date,
+      accountId: n.accountId, categoryId: n.categoryId, txId: null, status: 'offen', settledDate: null, settledAmount: null };
+    var t = addTransaction(state, { type: kind, amount: n.amount, date: n.date, accountId: n.accountId, categoryId: n.categoryId, note: n.description, claimId: c.id });
+    c.txId = t.id; state.claims.push(c);
+    return c;
+  }
+  // Offene, selbst angelegte Forderung/Schuld ändern: description, note, amount, date, accountId, categoryId
+  function updateClaim(state, id, changes) {
+    var c = byId(state.claims, id); if (!c) throw new Error('Eintrag fehlt');
+    if (!c.manual) throw new Error('Diese Forderung hängt an einer Ausgabe; dort bearbeiten');
+    if (c.status !== 'offen') throw new Error(isDebt(c) ? 'Schuld ist schon bezahlt' : 'Forderung ist schon eingegangen');
+    var ch = changes || {}, n = { description: c.description, note: c.note || '', amount: c.amount, date: c.date, accountId: c.accountId, categoryId: c.categoryId };
+    Object.keys(n).forEach(function (k) { if (ch[k] !== undefined) n[k] = ch[k]; });
+    n.description = String(n.description || '').trim();
+    checkClaimInput(state, c.kind, n);
+    Object.assign(c, n);
+    var t = byId(state.transactions, c.txId);
+    if (t) Object.assign(t, { amount: n.amount, date: n.date, accountId: n.accountId, categoryId: n.categoryId, note: n.description });
+    return c;
+  }
+  function deleteClaim(state, id) {
+    var c = byId(state.claims, id); if (!c) return false;
+    if (!c.manual) throw new Error('Diese Forderung hängt an einer Ausgabe; dort „Wird erstattet“ ausschalten');
+    if (c.status !== 'offen') throw new Error(isDebt(c) ? 'Erst die Zahlung löschen' : 'Erst den Geldeingang löschen');
+    state.transactions = state.transactions.filter(function (t) { return t.id !== c.txId; });
+    state.claims = state.claims.filter(function (x) { return x.id !== id; });
+    return true;
+  }
+  /* Forderung eingegangen bzw. Schuld bezahlt: neutrale Buchung (erstattung bzw. zahlung) über höchstens den offenen Betrag,
+     Differenz als Einnahme/Ausgabe. Konto und Betrag sind vorgeschlagen und änderbar. */
   function settleClaim(state, claimId, accountId, amount, date) {
-    var c = byId(state.claims, claimId); if (!c || c.status !== 'offen') throw new Error('Forderung nicht offen');
+    var c = byId(state.claims, claimId); if (!c || c.status !== 'offen') throw new Error(c && isDebt(c) ? 'Schuld nicht offen' : 'Forderung nicht offen');
     amount = amount == null ? c.amount : amount;
+    accountId = accountId || c.accountId;
+    if (isDebt(c)) {
+      var z = addTransaction(state, { type: 'zahlung', accountId: accountId, amount: Math.min(amount, c.amount), date: date, note: 'Bezahlt: ' + c.description, claimId: c.id });
+      var dd = amount - c.amount;
+      if (dd > 0) addTransaction(state, { type: 'ausgabe', accountId: accountId, amount: dd, date: date, categoryId: c.categoryId || 'cat_sonstiges', note: 'Mehr bezahlt: ' + c.description });
+      if (dd < 0) addTransaction(state, { type: 'einnahme', accountId: accountId, amount: -dd, date: date, categoryId: 'cat_einnahme_sonst', note: 'Weniger bezahlt: ' + c.description });
+      c.status = 'bezahlt'; c.settledDate = date; c.settledAmount = amount;
+      return z;
+    }
+    if (c.manual) {
+      var e = addTransaction(state, { type: 'erstattung', accountId: accountId, amount: Math.min(amount, c.amount), date: date, note: 'Eingang: ' + c.description, claimId: c.id });
+      var de = amount - c.amount;
+      if (de > 0) addTransaction(state, { type: 'einnahme', accountId: accountId, amount: de, date: date, categoryId: c.categoryId || 'cat_einnahme_sonst', note: 'Mehr erhalten: ' + c.description });
+      if (de < 0) addTransaction(state, { type: 'ausgabe', accountId: accountId, amount: -de, date: date, categoryId: 'cat_sonstiges', note: 'Nicht erhalten: ' + c.description });
+      c.status = 'erstattet'; c.settledDate = date; c.settledAmount = amount;
+      return e;
+    }
     var t = addTransaction(state, { type: 'erstattung', accountId: accountId, amount: Math.min(amount, c.amount), date: date, note: 'Erstattung: ' + c.description, claimId: c.id });
     var diff = amount - c.amount;
     if (diff > 0) addTransaction(state, { type: 'einnahme', accountId: accountId, amount: diff, date: date, categoryId: 'cat_erstattung', note: 'Mehrerstattung: ' + c.description });
@@ -749,11 +831,12 @@ nav.tabs button.wide{display:none}
 
   // ---------------------------------------------------------------- GuV
   function incomeStatement(state, month) {
-    var inc = {}, exp = {}, totalInc = 0, totalExp = 0;
+    var inc = {}, exp = {}, totalInc = 0, totalExp = 0, debts = 0;
     state.transactions.forEach(function (t) {
       if (monthOf(t.date) !== month) return;
-      if (t.type === 'einnahme') { inc[t.categoryId] = (inc[t.categoryId] || 0) + t.amount; totalInc += t.amount; }
+      if (t.type === 'einnahme' || t.type === 'forderung') { inc[t.categoryId] = (inc[t.categoryId] || 0) + t.amount; totalInc += t.amount; }
       if (t.type === 'ausgabe' && !t.reimbursable) { exp[t.categoryId] = (exp[t.categoryId] || 0) + t.amount; totalExp += t.amount; }
+      if (t.type === 'schuld') { debts += t.amount; totalExp += t.amount; } // zählt in der GuV, aber nicht gegen ein Budget
     });
     var cats = state.categories.filter(function (c) { return c.kind !== 'einnahme'; }).map(function (c) {
       var ist = exp[c.id] || 0, soll = c.budget || 0, pct = soll ? ist / soll * 100 : (ist ? Infinity : 0);
@@ -763,7 +846,7 @@ nav.tabs button.wide{display:none}
     var incomeRows = state.categories.filter(function (c) { return c.kind === 'einnahme'; })
       .map(function (c) { return { id: c.id, name: c.name, amount: inc[c.id] || 0 }; });
     var saldo = totalInc - totalExp;
-    return { month: month, income: totalInc, expenses: totalExp, saldo: saldo,
+    return { month: month, income: totalInc, expenses: totalExp, debtExpenses: debts, saldo: saldo,
       savingsRate: totalInc ? saldo / totalInc * 100 : null, incomeRows: incomeRows, categories: cats, lever: biggestLever(cats) };
   }
   // Größter Sparhebel: größte Überschreitung; sonst größter Anteil an variablen Ausgaben
@@ -802,10 +885,11 @@ nav.tabs button.wide{display:none}
       if (a.type === 'schulden' || val < 0) liabilities.push(Object.assign(row, { value: -val }));
       else assets.push(row);
     });
-    var receivables = openClaimsTotal(state);
+    var receivables = openClaimsTotal(state), personalDebts = openDebtsTotal(state);
     var totalAssets = assets.reduce(function (s, r) { return s + r.value; }, 0) + receivables;
-    var totalLiab = liabilities.reduce(function (s, r) { return s + r.value; }, 0);
+    var totalLiab = liabilities.reduce(function (s, r) { return s + r.value; }, 0) + personalDebts;
     return { date: today, assets: assets, receivables: receivables, claims: openClaims(state), liabilities: liabilities,
+      personalDebts: personalDebts, debts: openDebts(state),
       totalAssets: totalAssets, totalLiabilities: totalLiab, netWorth: totalAssets - totalLiab };
   }
   // Schulden = Schuldenkonten + Girokonto im Minus (Dispo)
@@ -1161,7 +1245,7 @@ nav.tabs button.wide{display:none}
   // Durchschnittliche Monatsausgaben (letzte 3 abgeschlossene Monate mit Daten, sonst Plan)
   function avgMonthlyExpenses(state, today) {
     var m = monthOf(today), vals = [];
-    for (var i = 1; i <= 3; i++) { var e = incomeStatement(state, addMonths(m, -i)).expenses; if (e > 0) vals.push(e); }
+    for (var i = 1; i <= 3; i++) { var g = incomeStatement(state, addMonths(m, -i)), e = g.expenses - g.debtExpenses; if (e > 0) vals.push(e); }
     if (vals.length) return Math.round(vals.reduce(function (s, v) { return s + v; }, 0) / vals.length);
     return state.categories.filter(function (c) { return c.kind !== 'einnahme'; }).reduce(function (s, c) { return s + (c.budget || 0); }, 0);
   }
@@ -1499,6 +1583,7 @@ nav.tabs button.wide{display:none}
     monthlyEquivalent: monthlyEquivalent, zeroBased: zeroBased, envelopeCheck: envelopeCheck, dueDates: dueDates,
     runStandingOrders: runStandingOrders, upsertStandingOrder: upsertStandingOrder, deleteStandingOrder: deleteStandingOrder,
     openClaims: openClaims, openClaimsTotal: openClaimsTotal, settleClaim: settleClaim,
+    openDebts: openDebts, openDebtsTotal: openDebtsTotal, addClaim: addClaim, updateClaim: updateClaim, deleteClaim: deleteClaim,
     incomeStatement: incomeStatement, daySummary: daySummary,
     balanceSheet: balanceSheet, totalDebt: totalDebt, takeSnapshot: takeSnapshot,
     upsertPosition: upsertPosition, reconcileDepot: reconcileDepot, applyReconciliationRow: applyReconciliationRow,
@@ -1809,7 +1894,7 @@ function quoteLabel() {
 }
 
 // ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
-var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Layout\n- Einheitliches Layout nach Apple-Vorbild: Jede Seite hat einen großen, linksbündigen Titel an derselben Stelle. Monatsseiten zeigen rechts daneben die Pfeile ‹ ›, auch der Tab „Monat“ lässt sich jetzt durch die Monate blättern. Der Abschluss wählt den Monat ebenfalls per Pfeil.\n- Unter dem Titel folgen immer zuerst die Hinweise, dann eine Kennzahl-Karte (z. B. Rest-Budget im Monat, Ergebnis in der GuV).\n- Feste Schriftgrößen und Abstände im 8-pt-Raster, einheitliche Ecken, Karten ohne Schatten.\n- Neue Linien-Icons überall statt Emoji: Tab-Leiste, Kategorien, Listen, Hinweise, Buttons und Meldungen. Die Notiz hat ein eigenes Notizzettel-Icon. Beim Bearbeiten einer Kategorie wählst du das Symbol aus einer Icon-Auswahl.\n- Dezente Animationen beim Seitenwechsel, für Sheets, Balken und gespeicherte Einträge. Aus, wenn in iOS „Bewegung reduzieren“ aktiv ist.\n\n### Verlauf\n- Neu: Kennzahl „Ausgaben“ des Monats mit Vergleich zum Vormonat bis zum gleichen Tag.\n- Neu: Suche nach Notiz, Kategorie, Konto oder Betrag („12,50“, „>100“, „\u003c20“) und Filter für Konto, Kategorie und Art mit Mehrfachauswahl, wahlweise über alle Monate. Die Kennzahl zeigt dann die Summe der Treffer.\n- Neu: Wischgesten wie in iOS Mail. Nach links löschen (mit Rückgängig), nach rechts bearbeiten. Buchungen aus Daueraufträgen und Erstattungen fragen vor dem Löschen nach. Auf dem iPad per Rechtsklick.\n- Fehler behoben: Wird eine Erstattung gelöscht, ist die Forderung wieder offen (vorher fehlte der Betrag im Vermögen).\n\n### Abschluss\n- Neu: Kennzahl „Abgleich offen: X Konten“, nach dem Speichern „Abgeschlossen“.\n\n### Backup\n- Erinnerungsabstand unter „Mehr“ einstellbar (Standard 7 Tage). Zusätzlich Erinnerung nach 30 neuen Buchungen seit dem letzten Export, abschaltbar. Neu: „Später“ blendet die Erinnerung bis morgen aus. Auf dem iPad steht sie auch in der Übersicht.\n- Neu: Gerät als Haupt- oder Zweitgerät festlegen. Das Zweitgerät (iPad) fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur an den Export, wenn dort etwas geändert wurde.\n\n### Buchungen\n- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).\n- Fehler behoben: Auf dem iPhone sprang die Tab-Leiste in Ansichten mit wenig Inhalt (z. B. Verlauf) nach oben.\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Layout\n- Einheitliches Layout nach Apple-Vorbild: Jede Seite hat einen großen, linksbündigen Titel an derselben Stelle. Monatsseiten zeigen rechts daneben die Pfeile ‹ ›, auch der Tab „Monat“ lässt sich jetzt durch die Monate blättern. Der Abschluss wählt den Monat ebenfalls per Pfeil.\n- Unter dem Titel folgen immer zuerst die Hinweise, dann eine Kennzahl-Karte (z. B. Rest-Budget im Monat, Ergebnis in der GuV).\n- Feste Schriftgrößen und Abstände im 8-pt-Raster, einheitliche Ecken, Karten ohne Schatten.\n- Neue Linien-Icons überall statt Emoji: Tab-Leiste, Kategorien, Listen, Hinweise, Buttons und Meldungen. Die Notiz hat ein eigenes Notizzettel-Icon. Beim Bearbeiten einer Kategorie wählst du das Symbol aus einer Icon-Auswahl.\n- Dezente Animationen beim Seitenwechsel, für Sheets, Balken und gespeicherte Einträge. Aus, wenn in iOS „Bewegung reduzieren“ aktiv ist.\n\n### Verlauf\n- Neu: Kennzahl „Ausgaben“ des Monats mit Vergleich zum Vormonat bis zum gleichen Tag.\n- Neu: Suche nach Notiz, Kategorie, Konto oder Betrag („12,50“, „>100“, „\u003c20“) und Filter für Konto, Kategorie und Art mit Mehrfachauswahl, wahlweise über alle Monate. Die Kennzahl zeigt dann die Summe der Treffer.\n- Neu: Wischgesten wie in iOS Mail. Nach links löschen (mit Rückgängig), nach rechts bearbeiten. Buchungen aus Daueraufträgen und Erstattungen fragen vor dem Löschen nach. Auf dem iPad per Rechtsklick.\n- Fehler behoben: Wird eine Erstattung gelöscht, ist die Forderung wieder offen (vorher fehlte der Betrag im Vermögen).\n\n### Abschluss\n- Neu: Kennzahl „Abgleich offen: X Konten“, nach dem Speichern „Abgeschlossen“.\n\n### Backup\n- Erinnerungsabstand unter „Mehr“ einstellbar (Standard 7 Tage). Zusätzlich Erinnerung nach 30 neuen Buchungen seit dem letzten Export, abschaltbar. Neu: „Später“ blendet die Erinnerung bis morgen aus. Auf dem iPad steht sie auch in der Übersicht.\n- Neu: Gerät als Haupt- oder Zweitgerät festlegen. Das Zweitgerät (iPad) fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur an den Export, wenn dort etwas geändert wurde.\n\n### Forderungen und Schulden\n- Neu: Forderungen ohne vorherige Ausgabe selbst anlegen (z. B. Rückzahlung einer Versicherung oder Geld von Freunden). Sie zählen im Monat des Anlegens als Einnahme und sofort im Vermögen; der Geldeingang ist neutral.\n- Neu: Schulden an Personen erfassen. Sie zählen als Ausgabe (ohne Budget) und als Verbindlichkeit; das Bezahlen ist neutral.\n- Offene Einträge unter „Monat“, „Mehr“ und in der Bilanz, antippen zum Ändern oder Löschen. Die Übersicht zeigt offene Forderungen und Schulden.\n\n### Buchungen\n- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).\n- Fehler behoben: Auf dem iPhone sprang die Tab-Leiste in Ansichten mit wenig Inhalt (z. B. Verlauf) nach oben.\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
 var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
 function changelogHtml() {
   var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
@@ -1952,7 +2037,9 @@ function renderDashboard() {
     var p = b.budget ? (b.spent / b.budget * 100) : 0;
     return '<div style="margin-top:8px"><div class="row"><span>' + esc(b.name) + '</span><b class="num ' + (b.rest < 0 ? 'neg' : '') + '">' + eur(b.rest) + '</b></div><div class="bar"><i class="' + pctClass(p) + '" style="width:' + Math.min(100, p) + '%"></i></div></div>';
   }).join('') + '</div>';
-  h += '<div class="card"><div class="muted small">Offene Erstattungen</div><div class="stat num">' + eur(d.openClaims) + '</div><div class="small muted">' + F.openClaims(S).map(function (c) { return esc(c.description) + ' · ' + eur(c.amount); }).join('<br>') + '</div></div>';
+  var debtsT = F.openDebtsTotal(S);
+  h += '<div class="card"><div class="muted small">Offene Forderungen</div><div class="stat num">' + eur(d.openClaims) + '</div><div class="small muted">' + F.openClaims(S).map(function (c) { return esc(c.description) + ' · ' + eur(c.amount); }).join('<br>') + '</div>' +
+    (debtsT ? '<div class="muted small" style="margin-top:8px">Offene Schulden</div><div class="stat num neg">' + eur(debtsT) + '</div><div class="small muted">' + F.openDebts(S).map(function (c) { return esc(c.description) + ' · ' + eur(c.amount); }).join('<br>') + '</div>' : '') + '</div>';
   h += '<div class="card"><div class="muted small">Warnungen</div>' + (d.warnings.length ? d.warnings.map(function (w) {
     var ic = { budget: 'alertCircle', export: 'share', zerobased: 'scale', envelope: 'scale', abschluss: 'calCheck' }[w.kind] || 'alert';
     return '<div style="margin-top:8px"><span class="ii" style="color:' + (w.kind === 'budget' ? 'var(--red)' : 'var(--yellow)') + '">' + ico(ic) + '</span>' + esc(w.text) + '</div>';
@@ -2030,7 +2117,8 @@ function renderGuv() {
           '<td><div class="bar" style="margin:0"><i class="' + (kind === 'fix' ? 'g' : pctClass(p)) + '" style="width:' + Math.min(100, p) + '%"></i></div><div class="small muted num">' + (c.soll ? Math.round(p) + ' %' : '') + '</div></td></tr>';
       }).join('') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(rows.reduce(function (s, c) { return s + c.soll; }, 0)) + '</td><td class="n">' + eur(rows.reduce(function (s, c) { return s + c.ist; }, 0)) + '</td><td></td><td></td></tr></tbody></table></div>';
   });
-  h += '<p class="muted small">Ampel: grün unter 80 %, gelb 80–100 %, rot über 100 %. Umbuchungen, Tilgung und erstattbare Ausgaben zählen nicht als Ausgabe.</p>';
+  if (g.debtExpenses) h += '<h2>Schulden an Personen</h2><div class="card"><table class="tbl"><tbody><tr><td>Neu angelegte Schulden (ohne Budget)</td><td class="n">' + eur(g.debtExpenses) + '</td></tr></tbody></table></div>';
+  h += '<p class="muted small">Ampel: grün unter 80 %, gelb 80–100 %, rot über 100 %. Umbuchungen, Tilgung und erstattbare Ausgaben zählen nicht als Ausgabe. Selbst angelegte Forderungen zählen im Monat des Anlegens als Einnahme, Schulden an Personen als Ausgabe; Geldeingang und Bezahlen sind neutral.</p>';
   $('#app').innerHTML = h;
 }
 
@@ -2043,11 +2131,12 @@ function renderBilanz() {
   h += '<div class="card"><div class="row"><b>Nettovermögen über die Zeit</b><span class="small muted">● Abschluss · ○ verspätet / aktuell</span></div><canvas id="nwChart" height="150"></canvas></div>';
   h += '<div class="cols"><div><h2>Vermögen</h2><div class="card"><table class="tbl"><tbody>' + b.assets.map(function (a) {
     return '<tr><td>' + esc(a.name) + (a.type === 'depot' ? '<div class="small muted">davon Wertpapiere ' + eur(F.depotValue(S, a.accountId)) + ', Guthaben ' + eur(a.cash) + '</div>' : '') + '</td><td class="n">' + eur(a.value) + '</td></tr>';
-  }).join('') + '<tr><td>Forderungen (offene Erstattungen)</td><td class="n">' + eur(b.receivables) + '</td></tr><tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalAssets) + '</td></tr></tbody></table></div></div>';
+  }).join('') + '<tr><td>Forderungen</td><td class="n">' + eur(b.receivables) + '</td></tr><tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalAssets) + '</td></tr></tbody></table></div></div>';
   h += '<div><h2>Verbindlichkeiten</h2><div class="card"><table class="tbl"><tbody>' + (b.liabilities.length ? b.liabilities.map(function (a) {
     return '<tr><td>' + esc(a.name) + (a.type === 'giro' ? ' (Dispo)' : '') + '</td><td class="n neg">' + eur(a.value) + '</td></tr>';
-  }).join('') : '<tr><td class="ok">' + inl('check') + 'Keine</td><td></td></tr>') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalLiabilities) + '</td></tr></tbody></table></div>' +
-    '<h2>Forderungen</h2><div class="card"><table class="tbl"><tbody>' + (b.claims.length ? b.claims.map(function (c) { return '<tr><td>' + esc(c.description) + '<div class="small muted">' + shortDate(c.date) + '</div></td><td class="n">' + eur(c.amount) + '</td><td class="n"><button class="btn sm" data-settle="' + c.id + '">Erstattet</button></td></tr>'; }).join('') : '<tr><td>Keine offenen</td></tr>') + '</tbody></table></div></div></div>';
+  }).join('') : '') + (b.personalDebts ? '<tr><td>Schulden an Personen</td><td class="n neg">' + eur(b.personalDebts) + '</td></tr>' : '') +
+    (!b.liabilities.length && !b.personalDebts ? '<tr><td class="ok">' + inl('check') + 'Keine</td><td></td></tr>' : '') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalLiabilities) + '</td></tr></tbody></table></div>' +
+    claimsSection() + '</div></div>';
   // Depotverlauf: Wert und Einstand je Tag (aufgezeichnet nach den Live-Kursen)
   var deps = S.accounts.filter(function (da) { return da.type === 'depot' && !da.archived; });
   if (deps.length) {
@@ -2450,7 +2539,6 @@ function renderMonat() {
   var zb = F.zeroBased(S, m, t), g = F.activeGoal(S), gs = g ? F.goalStatus(S, g, t) : null;
   var variable = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
   var vSoll = variable.reduce(function (s, c) { return s + c.soll; }, 0), vIst = variable.reduce(function (s, c) { return s + c.ist; }, 0);
-  var claims = F.openClaims(S);
   // Rest je Budget-Konto für den gewählten Monat (wie daySummary, aber für jeden Monat)
   var perAccount = S.accounts.filter(function (a) { return a.type === 'budget' && !a.archived; }).map(function (a) {
     var cs = variable.filter(function (c) { return c.accountId === a.id; });
@@ -2476,24 +2564,72 @@ function renderMonat() {
     return '<div class="item"><span class="e">' + catIcon(c.icon) + '</span><div class="t"><div class="row"><span>' + esc(c.name) + '</span><span class="num small">' + eur(c.ist) + ' / ' + eur(c.soll) + '</span></div>' +
       '<div class="bar"><i class="' + pctClass(c.pct) + '" style="width:' + Math.min(100, c.pct === Infinity ? 100 : c.pct) + '%"></i></div></div></div>';
   }).join('') + '</div>';
-  h += '<h2>Offene Erstattungen · ' + eur(F.openClaimsTotal(S)) + '</h2>';
-  h += claims.length ? '<div class="card list">' + claims.map(function (c) {
-    return '<div class="item"><span class="e">' + ico('undo') + '</span><div class="t"><div>' + esc(c.description) + '</div><div class="muted small">' + shortDate(c.date) + '</div></div><span class="num">' + eur(c.amount) + '</span><button class="btn sm" data-settle="' + c.id + '">Erstattet</button></div>';
-  }).join('') + '</div>' : '<div class="card empty">Keine offenen Erstattungen</div>';
+  h += claimsSection();
   $('#app').innerHTML = h;
 }
+// ---- Forderungen und Schulden (15.12.2026): offene Liste, selbst anlegen, bearbeiten, Eingang/Bezahlt
+function claimItem(c) {
+  var debt = c.kind === 'schuld', btn = debt ? 'Bezahlt' : c.manual ? 'Eingegangen' : 'Erstattet';
+  var sub = shortDate(c.date) + (c.manual ? ' · ' + acc(c.accountId).name : ' · aus Ausgabe') + (c.note ? ' · ' + c.note : '');
+  return '<div class="item"><span class="e">' + ico(debt ? 'share' : c.manual ? 'inbox' : 'undo') + '</span>' +
+    (c.manual ? '<button class="t" style="text-align:left;background:none;border:0;color:inherit;padding:0;font:inherit;min-width:0" data-claim="' + c.id + '">' : '<div class="t">') +
+    '<div>' + esc(c.description) + '</div><div class="muted small">' + esc(sub) + '</div>' + (c.manual ? '</button>' : '</div>') +
+    '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none"><span class="num' + (debt ? ' neg' : '') + '">' + eur(c.amount) + '</span><button class="btn sm" data-settle="' + c.id + '">' + btn + '</button></div></div>';
+}
+function claimsSection() {
+  var cl = F.openClaims(S), db = F.openDebts(S);
+  var h = '<h2>Offene Forderungen · ' + eur(F.openClaimsTotal(S)) + '</h2>' +
+    (cl.length ? '<div class="card list">' + cl.map(claimItem).join('') + '</div>' : '<div class="card empty">Keine offenen Forderungen</div>');
+  if (db.length) h += '<h2>Offene Schulden · ' + eur(F.openDebtsTotal(S)) + '</h2><div class="card list">' + db.map(claimItem).join('') + '</div>';
+  return h + '<div class="grid2"><button class="btn sec" data-newclaim="forderung">' + inl('plus') + 'Forderung</button><button class="btn sec" data-newclaim="schuld">' + inl('plus') + 'Schuld</button></div>';
+}
+function claimSheet(kind, id) {
+  var c = id ? U.byId(S.claims, id) : null; if (c) kind = c.kind;
+  var debt = kind === 'schuld', v = c || { description: '', amount: 0, date: today(), accountId: S.meta.defaultAccountId, categoryId: debt ? 'cat_sonstiges' : 'cat_einnahme_sonst', note: '' };
+  var h = '<h3>' + (debt ? 'Schuld' : 'Forderung') + (c ? ' bearbeiten' : ' hinzufügen') + '</h3>' +
+    '<p class="muted small">' + (debt ? 'Geld, das du jemandem schuldest. Zählt ab dem Datum als Ausgabe (ohne Budget) und als Verbindlichkeit. Das Bezahlen ist neutral.'
+      : 'Geld, das du noch bekommst. Zählt ab dem Datum als Einnahme und im Vermögen. Der Geldeingang ist neutral.') + '</p>' +
+    '<label class="f">' + (debt ? 'An wen / wofür' : 'Von wem / wofür') + '</label><input id="cDesc" value="' + esc(v.description) + '" autocomplete="off">' +
+    '<label class="f">Betrag</label><input id="cAmt" inputmode="decimal" value="' + centsToInput(v.amount) + '">' +
+    '<label class="f">Datum</label><input id="cDate" type="date" value="' + v.date + '">' +
+    '<label class="f">' + (debt ? 'Zahlkonto' : 'Eingangskonto') + '</label><select id="cAcc">' + txAccountOptions(v.accountId, function (a) { return a.type !== 'depot'; }) + '</select>' +
+    '<label class="f">Kategorie</label><select id="cCat">' + S.categories.filter(function (x) { return (x.kind === 'einnahme') === !debt; })
+      .map(function (x) { return '<option value="' + x.id + '"' + (x.id === v.categoryId ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select>' +
+    '<label class="f">Notiz</label><input id="cNote" value="' + esc(v.note || '') + '">' +
+    '<button class="btn" id="cSave">Speichern</button>' + (c ? '<button class="btn danger" id="cDel">Löschen</button>' : '') + '<button class="btn sec" id="cCancel">Abbrechen</button>';
+  openSheet(h, function (el) {
+    el.querySelector('#cCancel').onclick = closeSheet;
+    el.querySelector('#cSave').onclick = function () {
+      var a = parseAmount(el.querySelector('#cAmt').value);
+      if (!(a > 0)) { toast('Betrag prüfen'); return; }
+      var inp = { description: el.querySelector('#cDesc').value.trim(), amount: a, date: el.querySelector('#cDate').value || today(),
+        accountId: el.querySelector('#cAcc').value, categoryId: el.querySelector('#cCat').value, note: el.querySelector('#cNote').value.trim() };
+      var before = U.clone({ t: S.transactions, c: S.claims });
+      try { if (c) F.updateClaim(S, c.id, inp); else F.addClaim(S, Object.assign({ kind: kind }, inp)); } catch (err) { toast(err.message); return; }
+      save(); closeSheet(); render();
+      toast((debt ? 'Schuld' : 'Forderung') + (c ? ' geändert' : ' angelegt') + ' ✓', function () { S.transactions = before.t; S.claims = before.c; save(); render(); });
+    };
+    if (c) el.querySelector('#cDel').onclick = function () {
+      var before = U.clone({ t: S.transactions, c: S.claims });
+      try { F.deleteClaim(S, c.id); } catch (err) { toast(err.message); return; }
+      save(); closeSheet(); render();
+      toast((debt ? 'Schuld' : 'Forderung') + ' gelöscht', function () { S.transactions = before.t; S.claims = before.c; save(); render(); });
+    };
+  });
+}
 function settleSheet(id) {
-  var c = U.byId(S.claims, id);
-  openSheet('<h3>Erstattung erhalten</h3><p class="muted">' + esc(c.description) + ' · offen ' + eur(c.amount) + '</p>' +
-    '<label class="f">Betrag erhalten</label><input id="sAmt" inputmode="decimal" value="' + centsToInput(c.amount) + '">' +
-    '<label class="f">Eingegangen auf</label><select id="sAcc">' + accountOptions(c.refundAccountId || 'acc_giro', function (a) { return a.type !== 'depot'; }) + '</select>' +
+  var c = U.byId(S.claims, id), debt = c.kind === 'schuld';
+  var title = debt ? 'Schuld bezahlt' : c.manual ? 'Geld eingegangen' : 'Erstattung erhalten';
+  openSheet('<h3>' + title + '</h3><p class="muted">' + esc(c.description) + ' · offen ' + eur(c.amount) + '</p>' +
+    '<label class="f">' + (debt ? 'Betrag bezahlt' : 'Betrag erhalten') + '</label><input id="sAmt" inputmode="decimal" value="' + centsToInput(c.amount) + '">' +
+    '<label class="f">' + (debt ? 'Bezahlt von' : 'Eingegangen auf') + '</label><select id="sAcc">' + accountOptions(c.accountId || c.refundAccountId || 'acc_giro', function (a) { return a.type !== 'depot'; }) + '</select>' +
     '<label class="f">Datum</label><input id="sDate" type="date" value="' + today() + '">' +
-    '<button class="btn" id="sOk">Als erstattet markieren</button><button class="btn sec" id="sNo">Abbrechen</button>', function (el) {
+    '<button class="btn" id="sOk">' + (debt ? 'Als bezahlt markieren' : c.manual ? 'Als eingegangen markieren' : 'Als erstattet markieren') + '</button><button class="btn sec" id="sNo">Abbrechen</button>', function (el) {
     el.querySelector('#sNo').onclick = closeSheet;
     el.querySelector('#sOk').onclick = function () {
       var a = parseAmount(el.querySelector('#sAmt').value); if (!(a > 0)) { toast('Betrag prüfen'); return; }
       F.settleClaim(S, id, el.querySelector('#sAcc').value, a, el.querySelector('#sDate').value || today());
-      save(); closeSheet(); render(); toast('Erstattung verbucht ✓');
+      save(); closeSheet(); render(); toast((debt ? 'Zahlung' : c.manual ? 'Eingang' : 'Erstattung') + ' verbucht ✓');
     };
   });
 }
@@ -2505,6 +2641,9 @@ function txRow(t) {
     else if (t.type === 'einnahme') { icon = catIcon(cat(t.categoryId).icon); title = cat(t.categoryId).name; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'pos'; }
     else if (t.type === 'umbuchung') { icon = ico('transfer'); title = 'Umbuchung'; sub = acc(t.accountId).name + ' → ' + acc(t.toAccountId).name; amt = eur(t.amount); cls = 'muted'; }
     else if (t.type === 'erstattung') { icon = ico('undo'); title = 'Erstattung'; sub = acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'muted'; }
+    else if (t.type === 'forderung') { icon = ico('inbox'); title = 'Forderung'; sub = cat(t.categoryId).name + ' · erwartet auf ' + acc(t.accountId).name; amt = '+' + eur(t.amount); cls = 'pos'; }
+    else if (t.type === 'schuld') { icon = ico('share'); title = 'Schuld'; sub = cat(t.categoryId).name + ' · ohne Kontobewegung'; amt = '−' + eur(t.amount); }
+    else if (t.type === 'zahlung') { icon = ico('share'); title = 'Zahlung'; sub = acc(t.accountId).name; amt = '−' + eur(t.amount); cls = 'muted'; }
     else { icon = ico('pencil'); title = 'Korrektur'; sub = acc(t.accountId).name; amt = (t.amount > 0 ? '+' : '−') + eur(Math.abs(t.amount)); cls = 'muted'; }
     return '<button class="item" style="width:100%;text-align:left" data-tx="' + t.id + '"><span class="e">' + icon + '</span><div class="t"><div>' + esc(title) +
       (t.reimbursable ? '<span class="tag y">erstattbar</span>' : '') + (t.standingOrderId ? '<span class="tag">Dauerauftrag</span>' : '') + '</div><div class="muted small">' + esc(t.note ? t.note + ' · ' + sub : sub) + '</div></div><span class="num ' + cls + '">' + amt + '</span></button>';
@@ -2571,7 +2710,8 @@ function deleteTx(id, onCancel) {
   var t = U.byId(S.transactions, id); if (!t) return;
   var go = function () {
     var copy = U.clone(t), claim = t.claimId ? U.clone(U.byId(S.claims, t.claimId)) : null;
-    F.deleteTransaction(S, id); save(); render();
+    try { F.deleteTransaction(S, id); } catch (err) { toast(err.message); if (onCancel) onCancel(); return; }
+    save(); render();
     toast('Buchung gelöscht', function () {
       S.transactions.push(copy);
       if (claim) { S.claims = S.claims.filter(function (c) { return c.id !== claim.id; }); S.claims.push(claim); }
@@ -2579,7 +2719,10 @@ function deleteTx(id, onCancel) {
     });
   };
   var hint = t.standingOrderId ? 'Die Buchung stammt aus einem Dauerauftrag. Gelöscht wird nur diese eine Buchung, der Dauerauftrag selbst bleibt.'
-    : t.type === 'erstattung' ? 'Das ist eine Erstattung. Nach dem Löschen ist die zugehörige Forderung wieder offen.' : null;
+    : t.type === 'erstattung' ? 'Das ist eine Erstattung. Nach dem Löschen ist die zugehörige Forderung wieder offen.'
+    : t.type === 'zahlung' ? 'Das ist eine Zahlung. Nach dem Löschen ist die zugehörige Schuld wieder offen.'
+    : t.type === 'forderung' ? 'Damit wird die Forderung gelöscht und zählt nicht mehr als Einnahme.'
+    : t.type === 'schuld' ? 'Damit wird die Schuld gelöscht und zählt nicht mehr als Ausgabe.' : null;
   if (!hint) return go();
   openSheet('<h3>Buchung wirklich löschen?</h3><p class="muted">' + esc(hint) + '</p><button class="btn danger" id="cOk">Löschen</button><button class="btn sec" id="cNo">Abbrechen</button>', function (el) {
     el.querySelector('#cOk').onclick = function () { closeSheet(); go(); };
@@ -2638,19 +2781,23 @@ $('#app').addEventListener('input', function (e) {
   if (e.target.id === 'vq') { hist.q = e.target.value; return updateVerlauf(); }
   if (e.target.dataset.bal != null) updateCmOpen();
 });
-var TX_LABEL = { ausgabe: 'Ausgabe', einnahme: 'Einnahme', umbuchung: 'Umbuchung', erstattung: 'Erstattung', korrektur: 'Korrektur' };
+var TX_LABEL = F.TX_LABEL;
 function txAccountOptions(sel, filter) { // archiviertes Konto der Buchung bleibt auswählbar
   return S.accounts.filter(function (a) { return (!a.archived || a.id === sel) && (!filter || filter(a)); })
     .map(function (a) { return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('');
 }
 function txSheet(id) {
   var t = U.byId(S.transactions, id), claim = t.claimId ? U.byId(S.claims, t.claimId) : null;
+  if ((t.type === 'forderung' || t.type === 'schuld') && claim) {
+    if (claim.status === 'offen') return claimSheet(t.type, claim.id);
+    return toast(t.type === 'forderung' ? 'Schon eingegangen: erst den Geldeingang löschen' : 'Schon bezahlt: erst die Zahlung löschen');
+  }
   var settled = t.type === 'ausgabe' && claim && claim.status !== 'offen';
-  var amtLocked = t.type === 'erstattung' || settled;
+  var amtLocked = t.type === 'erstattung' || t.type === 'zahlung' || settled;
   var h = '<h3>' + esc(TX_LABEL[t.type] || 'Buchung') + ' bearbeiten</h3>' +
     (t.standingOrderId ? '<p class="muted small">Buchung aus einem Dauerauftrag. Änderungen gelten nur für diese eine Buchung, der Dauerauftrag bleibt gleich.</p>' : '') +
     '<label class="f">Betrag' + (t.type === 'korrektur' ? ' (− für Abzug)' : '') + '</label><input id="tAmt" inputmode="decimal" value="' + (t.type === 'korrektur' && t.amount < 0 ? '-' : '') + centsToInput(Math.abs(t.amount)) + '"' + (amtLocked ? ' disabled' : '') + '>' +
-    (t.type === 'erstattung' ? '<p class="muted small">Der Betrag ist an die erstattete Forderung gebunden.</p>' : settled ? '<p class="muted small">Die Forderung ist schon erstattet, deshalb ist der Betrag fest.</p>' : '') +
+    (t.type === 'erstattung' ? '<p class="muted small">Der Betrag ist an die erstattete Forderung gebunden.</p>' : t.type === 'zahlung' ? '<p class="muted small">Der Betrag ist an die bezahlte Schuld gebunden.</p>' : settled ? '<p class="muted small">Die Forderung ist schon erstattet, deshalb ist der Betrag fest.</p>' : '') +
     '<label class="f">Datum</label><input id="tDate" type="date" value="' + t.date + '">' +
     '<label class="f">' + (t.type === 'umbuchung' ? 'Von Konto' : 'Konto') + '</label><select id="tAcc">' + txAccountOptions(t.accountId) + '</select>' +
     (t.type === 'umbuchung' ? '<label class="f">Auf Konto</label><select id="tTo">' + txAccountOptions(t.toAccountId) + '</select>' : '') +
@@ -2860,6 +3007,7 @@ function renderMehr() {
     '<label class="row" style="padding:16px 0 0"><span>Auch nach ' + F.BACKUP_TX_LIMIT + ' neuen Buchungen erinnern</span><input type="checkbox" data-act="bkTx"' + (S.meta.backupTxReminder === false ? '' : ' checked') + ' style="width:22px;height:22px;flex:none"></label>' +
     '<div style="margin-top:16px" class="small muted">Dieses Gerät</div><div class="chips"><button class="chip' + (role === 'haupt' ? ' on' : '') + '" data-act="role" data-role="haupt">Hauptgerät (iPhone)</button><button class="chip' + (role === 'zweit' ? ' on' : '') + '" data-act="role" data-role="zweit">Zweitgerät (iPad)</button></div>' +
     '<p class="small muted" style="margin-bottom:0">Das Zweitgerät fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur dann an den Export, wenn du dort selbst etwas geändert hast. Gilt nur für dieses Gerät.</p></div>';
+  h += claimsSection();
   h += '<h2>Ziele (eins aktiv)</h2><div class="card list">' + S.goals.slice().sort(function (a, b) { return a.order - b.order; }).map(function (g) {
     var st = F.goalStatus(S, g, t), on = S.meta.activeGoalId === g.id;
     var detail = st.unset ? 'Zielbetrag noch nicht festgelegt – tippen zum Eintragen' : st.type === 'schuldenfrei' ? 'Noch ' + eur(st.remaining) : eur(st.current) + ' / ' + eur(st.target);
@@ -2981,6 +3129,8 @@ document.getElementById('app').addEventListener('click', function (e) {
   if (d.cat) return saveQuick(d.cat);
   if (d.acc) { qe.accountId = d.acc; return renderEingabe(); }
   if (d.settle) return settleSheet(d.settle);
+  if (d.claim) return claimSheet(null, d.claim);
+  if (d.newclaim) return claimSheet(d.newclaim);
   if (d.tx) return txSheet(d.tx);
   if (d.account) return accountSheet(d.account);
   if (d.so) return soSheet(d.so);

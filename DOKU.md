@@ -55,6 +55,17 @@ Buchung antippen (unter „Letzte Einträge“ in der Eingabe oder im Verlauf) �
 - Buchungen aus Daueraufträgen: Die Änderung gilt nur für diese eine Buchung, der Dauerauftrag bleibt. Sie wird nicht neu gebucht.
 - Jede Änderung bekommt einen neuen Zeitstempel, damit sie beim Zusammenführen zwischen Geräten gewinnt.
 
+## Forderungen und Schulden an Personen
+
+Unter „Monat“ und „Mehr“ (auf dem iPad auch in der Bilanz) stehen die offenen Forderungen und Schulden mit den Knöpfen „+ Forderung“ und „+ Schuld“.
+- **Forderung:** Geld, das du noch bekommst, ohne vorherige Ausgabe (z. B. Rückzahlung einer Versicherung, Gutschrift, Geld von Freunden). Felder: Von wem / wofür, Betrag, Datum, Eingangskonto, Einnahme-Kategorie (Standard „Sonstige Einnahmen“), Notiz.
+- **Schuld:** Geld, das du jemandem schuldest. Felder: An wen / wofür, Betrag, Datum, Zahlkonto, Ausgabe-Kategorie (Standard „Sonstiges“), Notiz.
+- **Buchhaltung (periodengerecht):** Die Forderung zählt im Monat ihres Datums als Einnahme in der GuV und sofort im Vermögen. Der Geldeingang („Eingegangen“) ist neutral und erhöht nur den Kontostand. Eine Schuld zählt spiegelbildlich als Ausgabe und als Verbindlichkeit „Schulden an Personen“; das Bezahlen ist neutral.
+- Schulden an Personen zählen nicht gegen ein Budget, nicht zum Tilgungsplan der Kreditkarte und nicht zum Notgroschen-Durchschnitt.
+- Kommt mehr oder weniger als erwartet, bucht die App die Differenz als Einnahme bzw. Ausgabe.
+- Offene Einträge lassen sich antippen und ändern (alle Felder) oder löschen. Im Verlauf erscheinen sie als „Forderung“ bzw. „Schuld“, das Bezahlen als „Zahlung“. Nach dem Eingang bzw. Bezahlen muss erst diese Buchung gelöscht werden, bevor sich die Forderung ändern lässt.
+- Forderungen aus „Wird erstattet“ bei einer Ausgabe bleiben wie bisher: Ausgabe und Erstattung sind beide neutral.
+
 ## Daueraufträge
 
 - Werden beim Öffnen automatisch gebucht. Jede Buchung hat eine feste ID, deshalb wird zwischen den Geräten nichts doppelt gebucht.
@@ -112,7 +123,7 @@ Die Oberfläche folgt den Apple Human Interface Guidelines, auf iPhone und iPad 
 | `finanz-core.js` | Kernlogik ohne Abhängigkeiten (Browser + Node) |
 | `finanz-core.test.js` | Tests: `node finanz-core.test.js` |
 | `build/app.template.html` | Oberfläche |
-| `build/e2e*.js` | Oberflächentests im Headless-Chrome (`e2e_neu.js` = Testfälle der Revision 15.12.) |
+| `build/e2e*.js` | Oberflächentests im Headless-Chrome (`e2e_neu.js` = Testfälle der Revision 15.12., `e2e_forderungen.js` = Forderungen und Schulden) |
 | `anforderungen/` | Anforderungen und Testfälle neuer Vorhaben (V-Modell) |
 | `build/build.js` | baut `finanzmanager.html` (Kern + PDF-Leser + Patch Notes) und prüft, dass keine persönlichen Wörter enthalten sind |
 | `CHANGELOG.md` | Patch Notes, eine Revision pro Tag. Erscheint in der App unter „Mehr“. |

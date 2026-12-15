@@ -626,7 +626,29 @@ nav.tabs button.wide{display:none}
     if (input.type === 'schulden' && opening > 0) opening = -opening;      // Schulden immer negativ
     var a = { id: uid('acc'), name: name, type: input.type, opening: opening, openingDate: input.openingDate || today || todayISO(), archived: false };
     if (input.type === 'schulden' || input.type === 'giro') a.interestRate = input.interestRate == null ? null : input.interestRate;
-    state.accounts.push(a); return a;
+    state.accounts.push(a);
+    var shown = entryAccounts(state).map(function (x) { return x.id; });   // neue Konten erscheinen sofort in der Eingabe
+    if (shown.indexOf(a.id) < 0) shown.push(a.id);
+    state.meta.entryAccounts = shown;
+    return a;
+  }
+
+  // ---------------------------------------------------------------- Konten in der Eingabe (Auswahl + Reihenfolge)
+  // meta.entryAccounts = sortierte Konto-IDs. Ohne Liste: Giro, Budget, Schulden (wie bisher).
+  function entryAccounts(state) {
+    var live = state.accounts.filter(function (a) { return !a.archived; });
+    if (!Array.isArray(state.meta.entryAccounts)) return live.filter(function (a) { return a.type !== 'sparen' && a.type !== 'depot'; });
+    return state.meta.entryAccounts.map(function (id) { return byId(live, id); }).filter(Boolean);
+  }
+  function setEntryAccountShown(state, id, shown) {
+    var ids = entryAccounts(state).map(function (a) { return a.id; }).filter(function (x) { return x !== id; });
+    if (shown) { if (!byId(state.accounts, id)) throw new Error('Konto fehlt'); ids.push(id); }
+    state.meta.entryAccounts = ids;
+  }
+  function moveEntryAccount(state, id, dir) {
+    var ids = entryAccounts(state).map(function (a) { return a.id; }), i = ids.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return false;
+    ids[i] = ids[j]; ids[j] = id; state.meta.entryAccounts = ids; return true;
   }
 
   // ---------------------------------------------------------------- Konten löschen
@@ -650,6 +672,7 @@ nav.tabs button.wide{display:none}
     if (chk.blockers.length) throw new Error('Kategorien hängen noch an diesem Konto: ' + chk.blockers.map(function (c) { return c.name; }).join(', '));
     state.standingOrders = state.standingOrders.filter(function (so) { return chk.standingOrders.indexOf(so) < 0; });
     state.goals.forEach(function (g) { if (g.accountIds && g.accountIds.indexOf(id) >= 0) g.accountIds = g.accountIds.filter(function (x) { return x !== id; }); });
+    if (Array.isArray(state.meta.entryAccounts)) state.meta.entryAccounts = state.meta.entryAccounts.filter(function (x) { return x !== id; });
     if (chk.hasHistory) chk.account.archived = true;
     else state.accounts = state.accounts.filter(function (a) { return a.id !== id; });
     if (state.meta.defaultAccountId === id) {
@@ -1259,7 +1282,7 @@ nav.tabs button.wide{display:none}
     createSeed: createSeed, load: load, save: save, validateState: validateState,
     exportJSON: exportJSON, parseImport: parseImport, exportDue: exportDue,
     addTransaction: addTransaction, quickExpense: quickExpense, transfer: transfer, deleteTransaction: deleteTransaction, setBalance: setBalance,
-    accountBalance: accountBalance, depotValue: depotValue, depotPositions: depotPositions, addAccount: addAccount, accountDeleteCheck: accountDeleteCheck, deleteAccount: deleteAccount, ACCOUNT_TYPES: ACCOUNT_TYPES, positionPL: positionPL,
+    accountBalance: accountBalance, depotValue: depotValue, depotPositions: depotPositions, addAccount: addAccount, accountDeleteCheck: accountDeleteCheck, deleteAccount: deleteAccount, entryAccounts: entryAccounts, setEntryAccountShown: setEntryAccountShown, moveEntryAccount: moveEntryAccount, ACCOUNT_TYPES: ACCOUNT_TYPES, positionPL: positionPL,
     monthlyEquivalent: monthlyEquivalent, zeroBased: zeroBased, envelopeCheck: envelopeCheck, dueDates: dueDates,
     runStandingOrders: runStandingOrders, upsertStandingOrder: upsertStandingOrder, deleteStandingOrder: deleteStandingOrder,
     openClaims: openClaims, openClaimsTotal: openClaimsTotal, settleClaim: settleClaim,
@@ -1565,7 +1588,7 @@ function quoteLabel() {
 }
 
 // ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
-var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift ✏️ vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
 var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
 function changelogHtml() {
   var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
@@ -2031,13 +2054,13 @@ function renderEingabe() {
   var accRow = day.perAccount.filter(function (a) { return a.accountId === qe.accountId; })[0];
   var amt = qe.amount ? qe.amount : '0';
   var display = amt.replace(/^(\d+)/, function (m) { return Number(m).toLocaleString('de-DE'); });
-  var accounts = S.accounts.filter(function (a) { return !a.archived && a.type !== 'sparen' && a.type !== 'depot'; });
+  var accounts = F.entryAccounts(S);
   var cats = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
   $('#app').innerHTML = closingBanner() + (F.exportDue(S, t) ? '<div class="qe-top" style="color:var(--yellow)"><span>💾 Backup fällig</span><button class="chip" data-act="export" style="min-height:30px;padding:4px 12px">Export</button></div>' : '') +
     '<div class="qe-top"><span>Heute: <b class="num" style="color:var(--text)">' + eur(day.spentToday) + '</b></span>' +
     (accRow ? '<span>' + esc(accRow.name.replace(/ \(.*\)/, '')) + ' Rest: <b class="num ' + (accRow.rest < 0 ? 'neg' : 'pos') + '">' + eur(accRow.rest) + '</b></span>' : '') + '</div>' +
     '<div class="amount num' + (qe.amount ? '' : ' zero') + '" id="amt">' + esc(display) + ' €</div>' +
-    '<div class="chips">' + accounts.map(function (a) { return '<button class="chip' + (a.id === qe.accountId ? ' on' : '') + '" data-acc="' + a.id + '">' + esc(a.name.replace(/ \(.*\)/, '')) + '</button>'; }).join('') + '</div>' +
+    '<div class="chips"><button class="chip" data-act="editEntryAcc" aria-label="Konten bearbeiten">✏️</button>' + accounts.map(function (a) { return '<button class="chip' + (a.id === qe.accountId ? ' on' : '') + '" data-acc="' + a.id + '">' + esc(a.name.replace(/ \(.*\)/, '')) + '</button>'; }).join('') + '</div>' +
     '<div class="chips">' +
       '<button class="chip' + (qe.date && qe.date !== t ? ' on' : '') + '" data-act="date">📅 ' + (qe.date && qe.date !== t ? shortDate(qe.date) : 'Heute') + '</button>' +
       '<button class="chip' + (qe.note ? ' on' : '') + '" data-act="note">✏️ ' + (qe.note ? esc(qe.note.slice(0, 18)) : 'Notiz') + '</button>' +
@@ -2190,7 +2213,7 @@ function renderKonten() {
   $('#app').innerHTML = h;
 }
 var TYPE_HELP = { giro: 'Girokonto', budget: 'Budgetkonto (z. B. Alltag, Spaß)', sparen: 'Sparkonto / Tagesgeld', depot: 'Depot (Wertpapiere + Guthaben)', schulden: 'Schulden (z. B. Kreditkarte, Kredit)' };
-function newAccountSheet() {
+function newAccountSheet(after) {
   openSheet('<h3>Konto anlegen</h3><label class="f">Name</label><input id="nName" placeholder="z. B. Depot 2">' +
     '<label class="f">Art</label><select id="nType">' + F.ACCOUNT_TYPES.map(function (k) { return '<option value="' + k + '">' + TYPE_HELP[k] + '</option>'; }).join('') + '</select>' +
     '<label class="f" id="nBalL">Aktueller Kontostand</label><input id="nBal" inputmode="decimal" placeholder="0,00">' +
@@ -2213,7 +2236,7 @@ function newAccountSheet() {
       if (r && isNaN(rate)) { toast('Zins prüfen'); return; }
       try { var a = F.addAccount(S, { name: el.querySelector('#nName').value, type: ty.value, opening: v, interestRate: rate }, today()); }
       catch (err) { toast(err.message); return; }
-      save(); closeSheet(); render(); toast(a.name + ' angelegt ✓');
+      save(); closeSheet(); render(); toast(a.name + ' angelegt ✓'); if (after) after(a);
     };
   });
 }
@@ -2251,7 +2274,32 @@ function accountSheet(id) {
     };
   });
 }
-function deleteAccountFlow(id) {
+function entryAccountsSheet() {
+  var shown = F.entryAccounts(S), ids = shown.map(function (a) { return a.id; });
+  var hidden = S.accounts.filter(function (a) { return !a.archived && ids.indexOf(a.id) < 0; });
+  var row = function (a, i, on) {
+    return '<div class="item" style="flex-wrap:wrap;row-gap:8px"><div class="t" style="flex-basis:100%"><div>' + esc(a.name) + '</div><div class="muted small">' + TYPE_LABEL[a.type] + '</div></div>' +
+      '<div style="display:flex;gap:6px;flex:1;justify-content:flex-end">' +
+      (on ? '<button class="btn sm sec" data-eup="' + a.id + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="nach oben">▲</button><button class="btn sm sec" data-edown="' + a.id + '"' + (i === shown.length - 1 ? ' disabled' : '') + ' aria-label="nach unten">▼</button>' +
+        '<button class="btn sm sec" data-ehide="' + a.id + '">Ausblenden</button>'
+        : '<button class="btn sm sec" data-eshow="' + a.id + '">+ Anzeigen</button>') +
+      '<button class="btn sm danger" data-edel="' + a.id + '" aria-label="Konto löschen">🗑</button></div></div>';
+  };
+  openSheet('<h3>Konten in der Eingabe</h3><p class="muted small">Reihenfolge mit ▲▼ ändern. „Ausblenden“ entfernt das Konto nur aus der Eingabe. 🗑 löscht das Konto ganz.</p>' +
+    '<div class="card list">' + (shown.length ? shown.map(function (a, i) { return row(a, i, true); }).join('') : '<div class="item muted">Kein Konto in der Eingabe.</div>') + '</div>' +
+    (hidden.length ? '<h2>Nicht in der Eingabe</h2><div class="card list">' + hidden.map(function (a, i) { return row(a, i, false); }).join('') + '</div>' : '') +
+    '<button class="btn" id="eNew">+ Neues Konto anlegen</button><button class="btn sec" id="eNo">Fertig</button>', function (el) {
+    var redo = function () { save(); render(); entryAccountsSheet(); };
+    el.querySelector('#eNo').onclick = closeSheet;
+    el.querySelector('#eNew').onclick = function () { closeSheet(); newAccountSheet(function () { entryAccountsSheet(); }); };
+    el.querySelectorAll('[data-eup]').forEach(function (b) { b.onclick = function () { F.moveEntryAccount(S, b.dataset.eup, -1); redo(); }; });
+    el.querySelectorAll('[data-edown]').forEach(function (b) { b.onclick = function () { F.moveEntryAccount(S, b.dataset.edown, 1); redo(); }; });
+    el.querySelectorAll('[data-ehide]').forEach(function (b) { b.onclick = function () { F.setEntryAccountShown(S, b.dataset.ehide, false); if (qe.accountId === b.dataset.ehide) { var f = F.entryAccounts(S)[0]; qe.accountId = f ? f.id : null; } redo(); }; });
+    el.querySelectorAll('[data-eshow]').forEach(function (b) { b.onclick = function () { F.setEntryAccountShown(S, b.dataset.eshow, true); redo(); }; });
+    el.querySelectorAll('[data-edel]').forEach(function (b) { b.onclick = function () { closeSheet(); deleteAccountFlow(b.dataset.edel, entryAccountsSheet); }; });
+  });
+}
+function deleteAccountFlow(id, after) {
   var chk = F.accountDeleteCheck(S, id, today()), a = chk.account;
   if (chk.blockers.length) {
     return openSheet('<h3>' + esc(a.name) + ' kann noch nicht gelöscht werden</h3><p class="muted">Diese Kategorien werden von dem Konto bezahlt: <b>' + chk.blockers.map(function (c) { return esc(c.icon + ' ' + c.name); }).join(', ') +
@@ -2264,7 +2312,7 @@ function deleteAccountFlow(id) {
   confirmSheet('Bist du sicher, dieses Konto zu löschen?', txt, 'Konto löschen', true, function () {
     try { F.deleteAccount(S, id, today()); } catch (err) { toast(err.message); return; }
     if (qe.accountId === id) qe.accountId = S.meta.defaultAccountId;
-    save(); render(); toast(a.name + ' gelöscht');
+    save(); render(); toast(a.name + ' gelöscht'); if (after) after();
   });
 }
 function soSheet(id) {
@@ -2433,6 +2481,7 @@ document.getElementById('app').addEventListener('click', function (e) {
   if (d.guv) { guvMonth = U.addMonths(guvMonth || U.monthOf(today()), +d.guv); return render(); }
   if (d.act === 'saveClosing') return saveClosing(d.cm);
   if (d.act === 'newAcc') return newAccountSheet();
+  if (d.act === 'editEntryAcc') return entryAccountsSheet();
   if (d.act === 'newPos') return posSheet(null, d.dep);
   if (d.act === 'reconcile') return reconcileSheet(d.dep);
   if (d.act === 'depotImport') return depotImportSheet(d.dep);

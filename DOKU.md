@@ -28,6 +28,8 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 
 **Konto anlegen:** Reiter „Konten“ → „+ Konto anlegen“ (Name, Art, aktueller Stand).
 
+**Konten in der Eingabe:** Der Stift ✏️ vor der Konten-Leiste in der Eingabe öffnet „Konten in der Eingabe“. Dort legst du Konten an, änderst die Reihenfolge mit ▲▼, blendest Konten nur aus der Eingabe aus („Ausblenden“ / „+ Anzeigen“) oder löschst sie ganz (🗑, mit Sicherheitsabfrage). Neue Konten erscheinen sofort in der Eingabe. Ohne eigene Auswahl zeigt die Eingabe Giro-, Budget- und Schuldenkonten.
+
 **Konto löschen:** Konto antippen → „Konto löschen“ → Sicherheitsabfrage „Bist du sicher, dieses Konto zu löschen?“.
 - Hat das Konto Buchungen, Wertpapiere oder Depotverlauf, wird es nur ausgeblendet: Die Buchungen bleiben in Verlauf und GuV, das Konto erscheint nicht mehr in Listen, Auswahl und Bilanz.
 - Ohne Buchungen wird es ganz entfernt.

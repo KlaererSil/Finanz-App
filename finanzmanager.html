@@ -53,7 +53,17 @@ h2{font-size:var(--fs-foot);color:var(--muted);font-weight:600;margin:24px 0 8px
 .pos{color:var(--green)} .neg{color:var(--red)} .warn{color:var(--yellow)}
 .banner{border-radius:var(--r);padding:12px 16px;margin-bottom:8px;font-size:var(--fs-sub);display:flex;gap:8px;align-items:center}
 .banner.y{background:#3a2e07;color:#fde68a} .banner.r{background:#3b0d0d;color:#fecaca} .banner.b{background:#0f2546;color:#bfdbfe}
+.banner .bi{display:flex;flex:none;align-self:flex-start;margin-top:-1px} .banner .bi .ic{width:20px;height:20px}
+.banner.y .bi{color:var(--yellow)} .banner.r .bi{color:var(--red)} .banner.b .bi{color:var(--accent)}
+.ii{display:inline-flex;vertical-align:-4px;margin-right:4px} .ii .ic{width:18px;height:18px}
+.ii.ok,.ok .ii{color:var(--green)}
+.chip .ii{vertical-align:-3px} .chip.on .ii{color:inherit}
+.btn .ii{vertical-align:-3px;margin-right:8px} .btn .ii .ic{width:20px;height:20px}
+.grid2 .btn{white-space:nowrap}
+.btn.sm .ii{margin:0} .keypad .ic{margin:auto;width:26px;height:26px}
+#toast .ii{color:var(--green);margin-right:-8px}
 .banner button{margin-left:auto;background:#ffffff1f;padding:6px 12px;border-radius:var(--r-ctl);font-size:var(--fs-foot);font-weight:600;white-space:nowrap}
+.banner button+button{margin-left:0}
 /* Linien-Icons (eigene SVGs, Farbe = Textfarbe) */
 .ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
 .ic .f{fill:currentColor;stroke:none}
@@ -100,6 +110,21 @@ label.f{display:block;margin:16px 0 8px;font-size:var(--fs-foot);color:var(--mut
 .daysep{font-size:var(--fs-foot);color:var(--muted);margin:16px 0 8px;font-weight:600}
 .tag{display:inline-block;font-size:var(--fs-cap);padding:2px 8px;border-radius:var(--r-pill);background:var(--card2);color:var(--muted);margin-left:8px;vertical-align:2px}
 .tag.y{background:#3a2e07;color:#fde68a}
+/* Verlauf: Suche, Wischen */
+.search{display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:var(--r-ctl);padding:0 12px;margin:8px 0 0;color:var(--muted)}
+.search .ic{width:20px;height:20px}
+.search input{background:none;border:0;padding:12px 0;outline:none}
+.search input::-webkit-search-cancel-button{filter:invert(.7)}
+.swc{overflow:hidden;padding-top:0;padding-bottom:0}
+.sw{position:relative;margin:0 -16px}
+.sw .item{position:relative;z-index:1;background:var(--card);padding-left:16px;padding-right:16px;transition:transform .25s var(--ease);touch-action:pan-y}
+.list .sw .item{border-bottom:0}
+.list .sw:not(:last-child) .item{border-bottom:1px solid var(--line)}
+.swa{position:absolute;top:0;bottom:0;left:0;right:0;display:none;align-items:center;gap:8px;padding:0 20px;color:#fff;font-weight:600;font-size:var(--fs-sub);cursor:pointer}
+.swa .ic{width:22px;height:22px}
+.swl{background:var(--accent);justify-content:flex-start} .swr{background:var(--red);justify-content:flex-end}
+.sw.toR .swl,.sw.toL .swr{display:flex}
+.qe-bk{color:var(--yellow)} .qe-bk>span{display:flex;gap:8px;align-items:center} .qe-bk .ii{margin-right:4px} .qe-bk .chip{min-height:32px;padding:4px 12px}
 /* Sheet */
 #sheetWrap{position:fixed;inset:0;background:#000a;display:none;z-index:50;align-items:flex-end;justify-content:center}
 #sheetWrap.open{display:flex;animation:fade .25s ease-out}
@@ -334,6 +359,7 @@ nav.tabs button.wide{display:none}
     // Einstellungen: neuere gewinnen; Daueraufträge: spätester Lauf zählt (keine Doppelbuchung)
     if ((inc.meta.updatedAt || '') > (out.meta.updatedAt || '')) out.meta = Object.assign({}, inc.meta);
     out.meta.lastExport = [local.meta.lastExport, inc.meta.lastExport].filter(Boolean).sort().pop() || null;
+    out.meta.lastExportAt = [local.meta.lastExportAt, inc.meta.lastExportAt].filter(Boolean).sort().pop() || null;
     out.meta.pausedClosings = (local.meta.pausedClosings || []).concat((inc.meta.pausedClosings || []).filter(function (m) { return (local.meta.pausedClosings || []).indexOf(m) < 0; }));
     out.meta.onboarded = true;
     out.standingOrders.forEach(function (so) {
@@ -364,9 +390,10 @@ nav.tabs button.wide{display:none}
   }
 
   // ---------------------------------------------------------------- Export / Import
-  function exportJSON(state, today) {
+  function exportJSON(state, today, nowISO) {
     today = today || todayISO();
     state.meta.lastExport = today;
+    state.meta.lastExportAt = nowISO || new Date().toISOString(); // genauer Zeitpunkt für „neue Buchungen seit Export“
     return { filename: 'finanzen-' + today + '.json', content: JSON.stringify(state, null, 2) };
   }
   function parseImport(text) {
@@ -376,9 +403,108 @@ nav.tabs button.wide{display:none}
     var errors = validateState(data);
     return errors.length ? { ok: false, errors: errors } : { ok: true, state: data };
   }
-  function exportDue(state, today) {
-    if (!state.meta.lastExport) return true;
-    return daysBetween(state.meta.lastExport, today) > 7;
+  /* Backup-Erinnerung (Nico, 15.12.2026)
+     - fällig, wenn der letzte Export länger als meta.backupDays Tage her ist (Standard 7, unter „Mehr“ einstellbar)
+     - zusätzlich ab 30 neuen oder geänderten Buchungen seit dem Export (meta.backupTxReminder, Standard an, abschaltbar)
+     - „Später“ blendet bis zum Folgetag aus (opt.snoozedUntil, je Gerät)
+     - Zweitgerät (iPad, opt.secondary): nur erinnern, wenn dort seit dem letzten Import (opt.lastImportAt) etwas geändert wurde */
+  var BACKUP_TX_LIMIT = 30;
+  function changesSince(state, sinceISO, secondary) {
+    var n = 0, since = sinceISO || '';
+    var colls = secondary ? ['transactions', 'accounts', 'categories', 'standingOrders', 'claims', 'goals'] : ['transactions'];
+    colls.forEach(function (c) {
+      (state[c] || []).forEach(function (r) {
+        if (secondary && c === 'transactions' && r.standingOrderId) return; // Dauerauftrags-Buchungen entstehen auf jedem Gerät von selbst
+        if ((r.updatedAt || '') > since) n++;
+      });
+    });
+    (state.deleted || []).forEach(function (d) { if (colls.indexOf(d.coll) >= 0 && (d.at || '') > since) n++; });
+    return n;
+  }
+  function backupStatus(state, today, opt) {
+    opt = opt || {};
+    var m = state.meta, limit = m.backupDays > 0 ? m.backupDays : 7;
+    var since = m.lastExportAt || (m.lastExport ? m.lastExport + 'T23:59:59Z' : '');
+    var age = m.lastExport ? daysBetween(m.lastExport, today) : null;
+    var res = { due: false, reason: null, days: age, limit: limit, changes: 0, snoozed: false };
+    if (opt.secondary) {
+      var base = [since, opt.lastImportAt || ''].sort().pop();
+      res.changes = changesSince(state, base, true);
+      if (res.changes > 0) { res.due = true; res.reason = 'zweitgeraet'; }
+    } else {
+      res.changes = changesSince(state, since, false);
+      if (!m.lastExport) { res.due = true; res.reason = 'nie'; }
+      else if (age > limit) { res.due = true; res.reason = 'tage'; }
+      else if (m.backupTxReminder !== false && res.changes >= BACKUP_TX_LIMIT) { res.due = true; res.reason = 'buchungen'; }
+    }
+    if (res.due && opt.snoozedUntil && today < opt.snoozedUntil) { res.due = false; res.snoozed = true; }
+    return res;
+  }
+  function exportDue(state, today, opt) { return backupStatus(state, today, opt).due; }
+
+  // ---------------------------------------------------------------- Verlauf: Suche und Filter (Nico, 15.12.2026)
+  var TX_LABEL = { ausgabe: 'Ausgabe', einnahme: 'Einnahme', umbuchung: 'Umbuchung', erstattung: 'Erstattung', korrektur: 'Korrektur' };
+  function normText(s) {
+    return String(s == null ? '' : s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
+  }
+  // Suchtext → Wörter + Betragsbedingungen: „12,50“ = genau, „>100“ / „<20“ / „>=50“ = Vergleich (Euro, Betrag ohne Vorzeichen)
+  function parseSearch(text) {
+    var words = [], amounts = [];
+    String(text || '').trim().split(/\s+/).filter(Boolean).forEach(function (w) {
+      var m = /^(<=|>=|<|>)?(\d+)(?:[.,](\d{1,2}))?€?$/.exec(w);
+      if (m) amounts.push({ op: m[1] || '=', cents: +m[2] * 100 + (m[3] ? +(m[3] + '0').slice(0, 2) : 0) });
+      else words.push(normText(w));
+    });
+    return { words: words, amounts: amounts };
+  }
+  function amountMatch(c, a) {
+    return a.op === '=' ? c === a.cents : a.op === '>' ? c > a.cents : a.op === '<' ? c < a.cents : a.op === '>=' ? c >= a.cents : c <= a.cents;
+  }
+  /* f = { month: 'YYYY-MM' oder null (alle Monate), text, accounts: [], categories: [], types: [] }
+     Innerhalb einer Filtergruppe ODER, zwischen Gruppen und mit der Suche UND. Ergebnis: neueste zuerst. */
+  function filterTransactions(state, f) {
+    f = f || {};
+    var q = parseSearch(f.text), accs = f.accounts || [], cats = f.categories || [], types = f.types || [];
+    function name(list, id) { var x = byId(list, id); return x ? x.name : ''; }
+    return state.transactions.filter(function (t) {
+      if (f.month && monthOf(t.date) !== f.month) return false;
+      if (types.length && types.indexOf(t.type) < 0) return false;
+      if (accs.length && accs.indexOf(t.accountId) < 0 && accs.indexOf(t.toAccountId) < 0) return false;
+      if (cats.length && cats.indexOf(t.categoryId) < 0) return false;
+      var abs = Math.abs(t.amount);
+      if (!q.amounts.every(function (a) { return amountMatch(abs, a); })) return false;
+      if (!q.words.length) return true;
+      var hay = normText([t.note, name(state.categories, t.categoryId), name(state.accounts, t.accountId), name(state.accounts, t.toAccountId), TX_LABEL[t.type]].join(' '));
+      return q.words.every(function (w) { return hay.indexOf(w) >= 0; });
+    }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+  }
+  // Summe einer Trefferliste: Ausgaben −, Einnahmen/Erstattungen +, Korrekturen mit Vorzeichen, Umbuchungen nur wenn ausschließlich Umbuchungen
+  function sumTransactions(list) {
+    var r = { count: list.length, expenses: 0, income: 0, transfers: 0, corrections: 0 };
+    list.forEach(function (t) {
+      if (t.type === 'ausgabe') r.expenses += t.amount;
+      else if (t.type === 'einnahme' || t.type === 'erstattung') r.income += t.amount;
+      else if (t.type === 'umbuchung') r.transfers += t.amount;
+      else r.corrections += t.amount;
+    });
+    var onlyTransfers = list.length > 0 && list.every(function (t) { return t.type === 'umbuchung'; });
+    r.total = onlyTransfers ? r.transfers : r.income - r.expenses + r.corrections;
+    r.onlyTransfers = onlyTransfers;
+    return r;
+  }
+  // GuV-Ausgaben eines Monats bis einschließlich Tag `day` (ohne erstattbare Ausgaben, wie in der GuV)
+  function expensesUpTo(state, month, day) {
+    return state.transactions.filter(function (t) { return t.type === 'ausgabe' && !t.reimbursable && monthOf(t.date) === month && +t.date.slice(8, 10) <= day; })
+      .reduce(function (s, t) { return s + t.amount; }, 0);
+  }
+  /* Ausgaben-Kennzahl im Verlauf: laufender Monat bis heute ggü. Vormonat bis zum gleichen Tag
+     (Tag auf Monatslänge gekürzt, z. B. 31. → 30.); vergangene/künftige Monate: ganzer Monat ggü. ganzem Vormonat */
+  function spendingComparison(state, month, today) {
+    var prev = addMonths(month, -1), partial = month === monthOf(today);
+    var dIn = function (m) { var p = parseDate(m + '-01'); return daysInMonth(p.y, p.m); };
+    var day = partial ? +today.slice(8, 10) : dIn(month);
+    var cur = expensesUpTo(state, month, day), pd = partial ? Math.min(day, dIn(prev)) : dIn(prev), pv = expensesUpTo(state, prev, pd);
+    return { month: month, current: cur, previous: pv, diff: cur - pv, partial: partial, day: day, prevDay: pd, prevMonth: prev };
   }
 
   // ---------------------------------------------------------------- Buchungen
@@ -425,7 +551,9 @@ nav.tabs button.wide{display:none}
     var t = byId(state.transactions, id); if (!t) return false;
     state.transactions = state.transactions.filter(function (x) { return x.id !== id; });
     // verknüpfte offene Forderung entfernen
-    if (t.claimId) state.claims = state.claims.filter(function (c) { return !(c.id === t.claimId && c.status === 'offen'); });
+    if (t.claimId && t.type === 'erstattung') { // Erstattung gelöscht → Forderung wieder offen (sonst fehlt der Betrag im Vermögen)
+      var c = byId(state.claims, t.claimId); if (c) { c.status = 'offen'; delete c.settledDate; delete c.settledAmount; }
+    } else if (t.claimId) state.claims = state.claims.filter(function (c) { return !(c.id === t.claimId && c.status === 'offen'); });
     return true;
   }
   /* Buchung nachträglich ändern. Der Typ bleibt fest. Erlaubt: amount, date, accountId, toAccountId (Umbuchung),
@@ -1344,11 +1472,12 @@ nav.tabs button.wide{display:none}
   }
 
   // ---------------------------------------------------------------- Dashboard
-  function dashboard(state, today) {
+  function dashboard(state, today, backupOpt) { // backupOpt: Geräte-Einstellungen der Backup-Erinnerung (siehe backupStatus)
     var month = monthOf(today), bs = balanceSheet(state, today), gv = incomeStatement(state, month), day = daySummary(state, today);
     var g = activeGoal(state), warnings = [];
     gv.categories.filter(function (c) { return c.kind === 'variabel' && c.status === 'rot'; }).forEach(function (c) { warnings.push({ kind: 'budget', text: c.name + ' überschritten (' + Math.round(c.pct) + ' %)' }); });
-    if (exportDue(state, today)) warnings.push({ kind: 'export', text: state.meta.lastExport ? 'Letzter Export vor mehr als 7 Tagen' : 'Noch nie exportiert' });
+    var bk = backupStatus(state, today, backupOpt);
+    if (bk.due) warnings.push({ kind: 'export', text: bk.reason === 'nie' ? 'Noch nie exportiert' : bk.reason === 'tage' ? 'Letzter Export vor mehr als ' + bk.limit + ' Tagen' : bk.changes + ' Änderungen seit dem letzten Export' });
     var zb = zeroBased(state, month, today);
     if (!zb.balanced) warnings.push({ kind: 'zerobased', text: 'Noch zu verteilen: ' + fmt(zb.toDistribute) });
     envelopeCheck(state, month).forEach(function (e) { if (!e.balanced) warnings.push({ kind: 'envelope', text: e.name + ': Budgets ≠ Zufluss (' + fmt(e.diff) + ')' }); });
@@ -1363,7 +1492,8 @@ nav.tabs button.wide{display:none}
     SCHEMA_VERSION: SCHEMA_VERSION, STORAGE_KEY: STORAGE_KEY,
     util: { eur: eur, toEuro: toEuro, fmt: fmt, monthOf: monthOf, addMonths: addMonths, monthDiff: monthDiff, daysBetween: daysBetween, todayISO: todayISO, clone: clone, byId: byId },
     createSeed: createSeed, load: load, save: save, validateState: validateState,
-    exportJSON: exportJSON, parseImport: parseImport, exportDue: exportDue,
+    exportJSON: exportJSON, parseImport: parseImport, exportDue: exportDue, backupStatus: backupStatus, BACKUP_TX_LIMIT: BACKUP_TX_LIMIT,
+    filterTransactions: filterTransactions, parseSearch: parseSearch, sumTransactions: sumTransactions, spendingComparison: spendingComparison, expensesUpTo: expensesUpTo, TX_LABEL: TX_LABEL,
     addTransaction: addTransaction, quickExpense: quickExpense, transfer: transfer, deleteTransaction: deleteTransaction, updateTransaction: updateTransaction, setBalance: setBalance,
     accountBalance: accountBalance, depotValue: depotValue, depotPositions: depotPositions, addAccount: addAccount, accountDeleteCheck: accountDeleteCheck, deleteAccount: deleteAccount, entryAccounts: entryAccounts, setEntryAccountShown: setEntryAccountShown, moveEntryAccount: moveEntryAccount, ACCOUNT_TYPES: ACCOUNT_TYPES, positionPL: positionPL,
     monthlyEquivalent: monthlyEquivalent, zeroBased: zeroBased, envelopeCheck: envelopeCheck, dueDates: dueDates,
@@ -1512,13 +1642,19 @@ nav.tabs button.wide{display:none}
 'use strict';
 var F = window.FinanzCore, U = F.util;
 var S, view = 'eingabe', qe = { amount: '', accountId: null, note: '', date: null, reimb: false };
-var hist = { month: null };
+var hist = { month: null, q: '', all: false, accounts: [], categories: [], types: [] }; // Verlauf: Monat + Suche/Filter (nicht gespeichert)
+// Geräte-Einstellungen (nur auf diesem Gerät, nicht im Export): Rolle Haupt-/Zweitgerät, letzter Import, „Später“ der Backup-Erinnerung
+var DEV_KEY = 'finanzmanager.device';
+function dev() { try { return JSON.parse(localStorage.getItem(DEV_KEY)) || {}; } catch (e) { return {}; } }
+function setDev(ch) { localStorage.setItem(DEV_KEY, JSON.stringify(Object.assign(dev(), ch))); }
+var importPrompt = true; // Zweitgerät: „Neueste Datei laden?“ bei jedem Öffnen, bis importiert oder weggetippt
 
 // ---------------------------------------------------------------- Helfer
 var fmtEUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 function eur(c) { return fmtEUR.format((c || 0) / 100); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function today() { return U.todayISO(); }
+function tomorrow() { var p = today().split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function parseAmount(str) { // "1.234,56" / "1234.56" / "-319" → Cent
   if (str == null) return NaN;
   var s = String(str).trim().replace(/\s|€/g, '');
@@ -1548,7 +1684,9 @@ function $(sel) { return document.querySelector(sel); }
 var toastTimer;
 function toast(msg, undoFn) {
   var t = $('#toast');
-  t.innerHTML = '<span>' + esc(msg) + '</span>' + (undoFn ? '<button id="undoBtn">Rückgängig</button>' : '');
+  // „… ✓“ am Ende = Erfolgsmeldung: Häkchen als Linien-Icon statt Textzeichen
+  var ok = /\s*✓$/.test(msg); if (ok) msg = msg.replace(/\s*✓$/, '');
+  t.innerHTML = (ok ? inl('check') : '') + '<span>' + esc(msg) + '</span>' + (undoFn ? '<button id="undoBtn">Rückgängig</button>' : '');
   t.classList.add('show');
   if (undoFn) $('#undoBtn').onclick = function () { undoFn(); t.classList.remove('show'); };
   clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, undoFn ? 5000 : 2600);
@@ -1592,8 +1730,8 @@ function init() {
 // ---------------------------------------------------------------- Ersteinrichtung
 function renderOnboarding() {
   $('#tabs').style.display = 'none';
-  $('#app').innerHTML = '<h1>Willkommen 👋</h1><div class="card"><p style="margin-top:0">Wie möchtest du starten?</p>' +
-    '<button class="btn" id="obImport">📂 Startdatei importieren</button><p class="muted small">z. B. finanzen-start.json oder ein Export von deinem anderen Gerät (aus iCloud Drive).</p>' +
+  $('#app').innerHTML = '<h1>Willkommen</h1><div class="card"><p style="margin-top:0">Wie möchtest du starten?</p>' +
+    '<button class="btn" id="obImport">' + inl('inbox') + 'Startdatei importieren</button><p class="muted small">z. B. finanzen-start.json oder ein Export von deinem anderen Gerät (aus iCloud Drive).</p>' +
     '<button class="btn sec" id="obManual">Ohne Datei einrichten</button></div>' +
     '<p class="muted small" style="text-align:center">Deine Daten bleiben nur auf diesem Gerät.</p>';
   $('#obImport').onclick = function () { $('#importFile').click(); };
@@ -1671,7 +1809,7 @@ function quoteLabel() {
 }
 
 // ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
-var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Layout\n- Einheitliches Layout nach Apple-Vorbild: Jede Seite hat einen großen, linksbündigen Titel an derselben Stelle. Monatsseiten zeigen rechts daneben die Pfeile ‹ ›, auch der Tab „Monat“ lässt sich jetzt durch die Monate blättern. Der Abschluss wählt den Monat ebenfalls per Pfeil.\n- Unter dem Titel folgen immer zuerst die Hinweise, dann eine Kennzahl-Karte (z. B. Rest-Budget im Monat, Ergebnis in der GuV).\n- Feste Schriftgrößen und Abstände im 8-pt-Raster, einheitliche Ecken, Karten ohne Schatten.\n- Neue Linien-Icons in Tab-Leiste, Kategorien und Listen. Beim Bearbeiten einer Kategorie wählst du das Symbol aus einer Icon-Auswahl.\n- Dezente Animationen beim Seitenwechsel, für Sheets, Balken und gespeicherte Einträge. Aus, wenn in iOS „Bewegung reduzieren“ aktiv ist.\n\n### Buchungen\n- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).\n- Fehler behoben: Auf dem iPhone sprang die Tab-Leiste in Ansichten mit wenig Inhalt (z. B. Verlauf) nach oben.\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift ✏️ vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Layout\n- Einheitliches Layout nach Apple-Vorbild: Jede Seite hat einen großen, linksbündigen Titel an derselben Stelle. Monatsseiten zeigen rechts daneben die Pfeile ‹ ›, auch der Tab „Monat“ lässt sich jetzt durch die Monate blättern. Der Abschluss wählt den Monat ebenfalls per Pfeil.\n- Unter dem Titel folgen immer zuerst die Hinweise, dann eine Kennzahl-Karte (z. B. Rest-Budget im Monat, Ergebnis in der GuV).\n- Feste Schriftgrößen und Abstände im 8-pt-Raster, einheitliche Ecken, Karten ohne Schatten.\n- Neue Linien-Icons überall statt Emoji: Tab-Leiste, Kategorien, Listen, Hinweise, Buttons und Meldungen. Die Notiz hat ein eigenes Notizzettel-Icon. Beim Bearbeiten einer Kategorie wählst du das Symbol aus einer Icon-Auswahl.\n- Dezente Animationen beim Seitenwechsel, für Sheets, Balken und gespeicherte Einträge. Aus, wenn in iOS „Bewegung reduzieren“ aktiv ist.\n\n### Verlauf\n- Neu: Kennzahl „Ausgaben“ des Monats mit Vergleich zum Vormonat bis zum gleichen Tag.\n- Neu: Suche nach Notiz, Kategorie, Konto oder Betrag („12,50“, „>100“, „\u003c20“) und Filter für Konto, Kategorie und Art mit Mehrfachauswahl, wahlweise über alle Monate. Die Kennzahl zeigt dann die Summe der Treffer.\n- Neu: Wischgesten wie in iOS Mail. Nach links löschen (mit Rückgängig), nach rechts bearbeiten. Buchungen aus Daueraufträgen und Erstattungen fragen vor dem Löschen nach. Auf dem iPad per Rechtsklick.\n- Fehler behoben: Wird eine Erstattung gelöscht, ist die Forderung wieder offen (vorher fehlte der Betrag im Vermögen).\n\n### Abschluss\n- Neu: Kennzahl „Abgleich offen: X Konten“, nach dem Speichern „Abgeschlossen“.\n\n### Backup\n- Erinnerungsabstand unter „Mehr“ einstellbar (Standard 7 Tage). Zusätzlich Erinnerung nach 30 neuen Buchungen seit dem letzten Export, abschaltbar. Neu: „Später“ blendet die Erinnerung bis morgen aus. Auf dem iPad steht sie auch in der Übersicht.\n- Neu: Gerät als Haupt- oder Zweitgerät festlegen. Das Zweitgerät (iPad) fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur an den Export, wenn dort etwas geändert wurde.\n\n### Buchungen\n- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).\n- Fehler behoben: Auf dem iPhone sprang die Tab-Leiste in Ansichten mit wenig Inhalt (z. B. Verlauf) nach oben.\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
 var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
 function changelogHtml() {
   var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
@@ -1728,6 +1866,24 @@ var ICONS = {
   shirt: '<path d="M8.5 3.5 4 6l1.5 4.5 2.5-1v11h8v-11l2.5 1L20 6l-4.5-2.5a3.5 3.5 0 0 1-7 0z"/>',
   dumbbell: '<path d="M6.5 7v10M17.5 7v10M4 9.5v5M20 9.5v5M6.5 12h11"/>',
   fuel: '<rect x="4" y="3.5" width="9" height="17" rx="1.5"/><path d="M4 10h9M13 8.5h2a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 0 3 0V8L17 5.5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  share: '<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/>',
+  inbox: '<path d="M12 3.5v11M8 10.5l4 4 4-4"/><path d="M4 14.5v4A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-4"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><circle class="f" cx="8.5" cy="14" r="1"/><circle class="f" cx="12" cy="14" r="1"/><circle class="f" cx="15.5" cy="14" r="1"/>',
+  note: '<path d="M5 4h14a1 1 0 0 1 1 1v9.5L14.5 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/><path d="M20 14.5h-4.5a1 1 0 0 0-1 1V20M8 9h8M8 12.5h5"/>',
+  bulb: '<path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/>',
+  alert: '<path d="M10.3 4.2 2.8 17.5a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4.5"/><circle class="f" cx="12" cy="17" r="1"/>',
+  alertCircle: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><circle class="f" cx="12" cy="16.5" r="1"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/>',
+  sparkle: '<path d="M11 3.5l1.8 5.2 5.2 1.8-5.2 1.8L11 17.5l-1.8-5.2L4 10.5l5.2-1.8z"/><path d="M18.5 15.5v5M16 18h5"/>',
+  trash: '<path d="M4 6.5h16M9.5 6.5v-2h5v2M6 6.5l1 13a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5l1-13M10 10.5V17M14 10.5V17"/>',
+  chevU: '<path d="M5.5 14.5 12 8l6.5 6.5"/>',
+  chevD: '<path d="M5.5 9.5 12 16l6.5-6.5"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/>',
+  delL: '<path d="M8.5 5H19a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 19 19H8.5L3 12z"/><path d="M11 9.5l5 5M16 9.5l-5 5"/>',
+  xmark: '<path d="M6 6l12 12M18 6 6 18"/>',
+  cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4-.9 4 4 0 0 1-.8 9.9z"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/>',
+  filter: '<path d="M4 5.5h16l-6.2 7.3v5.7l-3.6 2v-7.7z"/>',
   coins: '<ellipse cx="9" cy="7" rx="5.5" ry="2.5"/><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7"/><path d="M9.5 16.2c.9.2 1.9.3 3 .3 3 0 5.5-1.1 5.5-2.5v-4M3.5 11v4c0 1.4 2.5 2.5 5.5 2.5"/>'
 };
 function ico(name) { return ICONS[name] ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>' : ''; }
@@ -1736,6 +1892,9 @@ var EMOJI_ICON = { '🛒': 'cart', '🥐': 'cup', '☕': 'cup', '🍷': 'wine', 
   '🏠': 'home', '📄': 'doc', '💼': 'briefcase', '↩': 'undo', '➕': 'plus', '🏷': 'tag', '🚗': 'car', '💊': 'pill', '🎁': 'gift', '📱': 'phone',
   '📚': 'book', '⚡': 'bolt', '❤': 'heart', '🎵': 'music', '👕': 'shirt', '🏋': 'dumbbell', '⛽': 'fuel', '💰': 'coins' };
 var ICON_PICK = ['🛒', '🥐', '🍷', '🚆', '🚗', '⛽', '🛍️', '👕', '🎾', '🏋️', '🎵', '✈️', '💶', '💰', '📦', '🏠', '📄', '📱', '⚡', '💊', '❤️', '🎁', '📚', '💼', '🏷️'];
+// Linien-Icon im Fließtext bzw. als erstes Element im Banner (Farbe = Bedeutungsfarbe des Banners)
+function inl(n) { return '<span class="ii">' + ico(n) + '</span>'; }
+function bIc(n) { return '<span class="bi">' + ico(n) + '</span>'; }
 function iconKey(e) { return EMOJI_ICON[String(e || '').replace(/️/g, '')]; }
 function catIcon(e) { var k = iconKey(e); return k ? ico(k) : '<span class="emo">' + esc(e) + '</span>'; }
 function catLabel(c) { return '<span class="ci">' + catIcon(c.icon) + '</span>' + esc(c.name); } // Tabellen
@@ -1771,13 +1930,13 @@ function signEur(c) { return (c > 0 ? '+' : c < 0 ? '−' : '') + eur(Math.abs(c
 function closingBanner() {
   var r = F.closingReminder(S, today());
   if (!r) return '';
-  return '<div class="banner b">🗓️ ' + (r.kind === 'monatsende' ? 'Heute ist Monatsende: Zeit für den Abschluss ' + esc(monthName(r.month)) + '.' : 'Der Monatsabschluss für ' + esc(monthName(r.month)) + ' ist noch offen.') +
+  return '<div class="banner b">' + bIc('calCheck') + (r.kind === 'monatsende' ? 'Heute ist Monatsende: Zeit für den Abschluss ' + esc(monthName(r.month)) + '.' : 'Der Monatsabschluss für ' + esc(monthName(r.month)) + ' ist noch offen.') +
     '<button data-close-month="' + r.month + '">Abschluss</button><button data-pause-month="' + r.month + '">Pausieren</button></div>';
 }
 
 // --- Dashboard
 function renderDashboard() {
-  var t = today(), d = F.dashboard(S, t), m = U.monthOf(t), zb = F.zeroBased(S, m, t), gs = d.goal;
+  var t = today(), d = F.dashboard(S, t, bkOpt()), m = U.monthOf(t), zb = F.zeroBased(S, m, t), gs = d.goal;
   var h = pageHead('Übersicht') + closingBanner() + banners();
   h += kpi('Nettovermögen', eur(d.netWorth), d.netWorth < 0 ? 'neg' : '', '', '<canvas id="nwChart" height="150"></canvas>') + '<div class="dgrid">';
   if (gs) {
@@ -1785,19 +1944,19 @@ function renderDashboard() {
       '<div class="bar"><i class="g" style="width:' + Math.min(100, gs.progress * 100) + '%"></i></div><div class="small muted" style="margin-top:8px">' +
       (gs.unset ? 'Zielbetrag noch nicht festgelegt' : (gs.type === 'schuldenfrei' ? 'Noch ' + eur(gs.remaining) + ' Schulden' : eur(gs.current) + ' von ' + eur(gs.target)) +
       (gs.forecast && gs.forecast.date ? '<br>Prognose: <b style="color:var(--text)">' + esc(monthName(gs.forecast.date)) + '</b>' : '<br>keine Prognose möglich')) + '</div>' +
-      (d.recommendation.actions.length ? '<div class="small" style="margin-top:8px">' + d.recommendation.actions.map(function (a) { return '💡 ' + esc(a.text); }).join('<br>') + '</div>' : '') + '</div>';
+      (d.recommendation.actions.length ? '<div class="small" style="margin-top:8px">' + d.recommendation.actions.map(function (a) { return inl('bulb') + esc(a.text); }).join('<br>') + '</div>' : '') + '</div>';
   }
   h += '<div class="card"><div class="muted small">Sparquote ' + esc(monthName(m)) + '</div><div class="stat num">' + pct(d.savingsRate) + '</div>' +
-    '<div class="small muted">' + (zb.balanced ? 'Alles verteilt ✓' : (zb.toDistribute < 0 ? 'Überplant: ' : 'Noch zu verteilen: ') + '<b class="' + (zb.toDistribute < 0 ? 'neg' : 'warn') + '">' + eur(Math.abs(zb.toDistribute)) + '</b>') + '</div></div>';
+    '<div class="small muted">' + (zb.balanced ? inl('check') + 'Alles verteilt' : (zb.toDistribute < 0 ? 'Überplant: ' : 'Noch zu verteilen: ') + '<b class="' + (zb.toDistribute < 0 ? 'neg' : 'warn') + '">' + eur(Math.abs(zb.toDistribute)) + '</b>') + '</div></div>';
   h += '<div class="card"><div class="muted small">Restbudget ' + esc(monthName(m)) + '</div>' + d.budgets.map(function (b) {
     var p = b.budget ? (b.spent / b.budget * 100) : 0;
     return '<div style="margin-top:8px"><div class="row"><span>' + esc(b.name) + '</span><b class="num ' + (b.rest < 0 ? 'neg' : '') + '">' + eur(b.rest) + '</b></div><div class="bar"><i class="' + pctClass(p) + '" style="width:' + Math.min(100, p) + '%"></i></div></div>';
   }).join('') + '</div>';
   h += '<div class="card"><div class="muted small">Offene Erstattungen</div><div class="stat num">' + eur(d.openClaims) + '</div><div class="small muted">' + F.openClaims(S).map(function (c) { return esc(c.description) + ' · ' + eur(c.amount); }).join('<br>') + '</div></div>';
   h += '<div class="card"><div class="muted small">Warnungen</div>' + (d.warnings.length ? d.warnings.map(function (w) {
-    var ic = { budget: '🔴', export: '💾', zerobased: '⚖️', envelope: '⚖️', abschluss: '🗓️' }[w.kind] || '⚠️';
-    return '<div style="margin-top:8px">' + ic + ' ' + esc(w.text) + '</div>';
-  }).join('') : '<div style="margin-top:8px">Keine ✓</div>') + '</div>';
+    var ic = { budget: 'alertCircle', export: 'share', zerobased: 'scale', envelope: 'scale', abschluss: 'calCheck' }[w.kind] || 'alert';
+    return '<div style="margin-top:8px"><span class="ii" style="color:' + (w.kind === 'budget' ? 'var(--red)' : 'var(--yellow)') + '">' + ico(ic) + '</span>' + esc(w.text) + '</div>';
+  }).join('') : '<div style="margin-top:8px" class="ok">' + inl('check') + 'Keine</div>') + '</div>';
   h += '</div>';
   $('#app').innerHTML = h;
   drawNetWorthChart($('#nwChart'));
@@ -1859,7 +2018,7 @@ function renderGuv() {
   h += '<div class="dgrid"><div class="card"><div class="muted small">Einnahmen</div><div class="stat num pos">' + eur(g.income) + '</div></div>' +
     '<div class="card"><div class="muted small">Ausgaben</div><div class="stat num">' + eur(g.expenses) + '</div></div>' +
     '<div class="card"><div class="muted small">Sparquote</div><div class="stat num">' + pct(g.savingsRate) + '</div></div></div>';
-  if (g.lever) h += '<div class="banner b">🎯 Größter Sparhebel: <b>&nbsp;' + esc(g.lever.name) + '</b>&nbsp;' + (g.lever.reason === 'ueberschreitung' ? '– ' + eur(g.lever.amount) + ' über Budget' : '– ' + Math.round(g.lever.share) + ' % der variablen Ausgaben (' + eur(g.lever.amount) + ')') + '</div>';
+  if (g.lever) h += '<div class="banner b">' + bIc('target') + 'Größter Sparhebel: <b>&nbsp;' + esc(g.lever.name) + '</b>&nbsp;' + (g.lever.reason === 'ueberschreitung' ? '– ' + eur(g.lever.amount) + ' über Budget' : '– ' + Math.round(g.lever.share) + ' % der variablen Ausgaben (' + eur(g.lever.amount) + ')') + '</div>';
   h += '<h2>Einnahmen</h2><div class="card"><table class="tbl"><tbody>' + g.incomeRows.map(function (r) { return '<tr><td>' + esc(r.name) + '</td><td class="n">' + eur(r.amount) + '</td></tr>'; }).join('') +
     '<tr class="sum"><td>Summe</td><td class="n">' + eur(g.income) + '</td></tr></tbody></table></div>';
   ['variabel', 'fix'].forEach(function (kind) {
@@ -1887,7 +2046,7 @@ function renderBilanz() {
   }).join('') + '<tr><td>Forderungen (offene Erstattungen)</td><td class="n">' + eur(b.receivables) + '</td></tr><tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalAssets) + '</td></tr></tbody></table></div></div>';
   h += '<div><h2>Verbindlichkeiten</h2><div class="card"><table class="tbl"><tbody>' + (b.liabilities.length ? b.liabilities.map(function (a) {
     return '<tr><td>' + esc(a.name) + (a.type === 'giro' ? ' (Dispo)' : '') + '</td><td class="n neg">' + eur(a.value) + '</td></tr>';
-  }).join('') : '<tr><td>Keine 🎉</td><td></td></tr>') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalLiabilities) + '</td></tr></tbody></table></div>' +
+  }).join('') : '<tr><td class="ok">' + inl('check') + 'Keine</td><td></td></tr>') + '<tr class="sum"><td>Summe</td><td class="n">' + eur(b.totalLiabilities) + '</td></tr></tbody></table></div>' +
     '<h2>Forderungen</h2><div class="card"><table class="tbl"><tbody>' + (b.claims.length ? b.claims.map(function (c) { return '<tr><td>' + esc(c.description) + '<div class="small muted">' + shortDate(c.date) + '</div></td><td class="n">' + eur(c.amount) + '</td><td class="n"><button class="btn sm" data-settle="' + c.id + '">Erstattet</button></td></tr>'; }).join('') : '<tr><td>Keine offenen</td></tr>') + '</tbody></table></div></div></div>';
   // Depotverlauf: Wert und Einstand je Tag (aufgezeichnet nach den Live-Kursen)
   var deps = S.accounts.filter(function (da) { return da.type === 'depot' && !da.archived; });
@@ -1902,7 +2061,7 @@ function renderBilanz() {
   var tot = dps.reduce(function (s, p) { var x = F.positionPL(p); s.v += x.value; s.c += x.cost; return s; }, { v: 0, c: 0 });
   var unm = dps.filter(function (p) { return !F.isCryptoPos(p) && !p.symbol; }).length;
   h += '<h2>' + esc(da.name) + ' · Positionen</h2><p class="small muted" style="margin:0 0 8px">' + esc(quoteLabel()) + (da.planDay ? ' · Sparplan ' + eur(F.planTotal(S, da.id)) + ' am ' + da.planDay + '.' : '') + '</p>' +
-    (unm ? '<div class="banner y">🔎 ' + unm + ' Position' + (unm > 1 ? 'en haben' : ' hat') + ' noch kein Kurs-Kürzel.<button data-act="mapSyms" data-dep="' + da.id + '">Zuordnen</button></div>' : '') +
+    (unm ? '<div class="banner y">' + bIc('search') + unm + ' Position' + (unm > 1 ? 'en haben' : ' hat') + ' noch kein Kurs-Kürzel.<button data-act="mapSyms" data-dep="' + da.id + '">Zuordnen</button></div>' : '') +
     '<div class="card" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Name</th><th>ISIN</th><th class="n">Stück</th><th class="n">Einstand</th><th class="n">Kurs</th><th class="n">Wert</th><th class="n">G/V €</th><th class="n">G/V %</th></tr></thead><tbody>' +
     (dps.length ? dps.map(function (p) {
       var x = F.positionPL(p);
@@ -1910,7 +2069,7 @@ function renderBilanz() {
       return '<tr class="click" data-pos="' + p.id + '"><td>' + esc(p.name) + '<div class="small muted">' + src + (p.planAmount > 0 ? ' · Sparplan ' + eur(p.planAmount) : '') + '</div></td><td class="small">' + esc(p.isin) + '</td><td class="n">' + String(p.qty).replace('.', ',') + '</td><td class="n">' + eur(p.buyPrice) + '</td><td class="n">' + eur(p.price) + (p.priceDate ? '<div class="small muted">' + shortDate(p.priceDate) + '</div>' : '') + '</td><td class="n">' + eur(x.value) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + signEur(x.pl) + '</td><td class="n ' + (x.pl < 0 ? 'neg' : 'pos') + '">' + pct(x.plPct) + '</td></tr>';
     }).join('') : '<tr><td colspan="8" class="muted">Noch keine Positionen</td></tr>') +
     '<tr class="sum"><td colspan="5">Summe</td><td class="n">' + eur(tot.v) + '</td><td class="n ' + (tot.v - tot.c < 0 ? 'neg' : 'pos') + '">' + signEur(tot.v - tot.c) + '</td><td class="n">' + pct(tot.c ? (tot.v - tot.c) / tot.c * 100 : null) + '</td></tr></tbody></table></div>' +
-    (da.id === 'acc_depot' ? '<button class="btn" data-act="depotImport" data-dep="' + da.id + '">📥 Depot aktualisieren (Trade-Republic-CSV / PDF)</button>' : '') +
+    (da.id === 'acc_depot' ? '<button class="btn" data-act="depotImport" data-dep="' + da.id + '">' + inl('inbox') + 'Depot aktualisieren (Trade-Republic-CSV / PDF)</button>' : '') +
     '<div class="grid2"><button class="btn sec" data-act="newPos" data-dep="' + da.id + '">+ Position</button><button class="btn sec" data-act="reconcile" data-dep="' + da.id + '">Manueller Abgleich</button>' +
     '<button class="btn sec" data-act="mapSyms" data-dep="' + da.id + '">Kurs-Kürzel</button><button class="btn sec" data-act="plan" data-dep="' + da.id + '">Sparplan</button></div>';
   });
@@ -2068,13 +2227,13 @@ function reconcileSheet(depId) {
       var cash = el.querySelector('#rCash').value.trim(); st.cash = cash ? parseAmount(cash) : null;
       var res = F.reconcileDepot(S, st), out = '<table class="tbl" style="margin-top:12px"><tbody>';
       res.rows.forEach(function (r, i) {
-        out += '<tr><td>' + esc(r.name || r.isin) + '</td><td class="n">' + (r.status === 'ok' ? '✓ stimmt' : (r.diffQty ? 'Stück ' + (r.diffQty > 0 ? '+' : '') + String(r.diffQty).replace('.', ',') + ' · ' : '') + 'Wert ' + signEur(r.diffValue)) + '</td><td class="n">' +
+        out += '<tr><td>' + esc(r.name || r.isin) + '</td><td class="n">' + (r.status === 'ok' ? '<span class="ok">' + inl('check') + 'stimmt</span>' : (r.diffQty ? 'Stück ' + (r.diffQty > 0 ? '+' : '') + String(r.diffQty).replace('.', ',') + ' · ' : '') + 'Wert ' + signEur(r.diffValue)) + '</td><td class="n">' +
           (r.status === 'ok' ? '' : '<button class="btn sm" data-apply="' + i + '">Übernehmen</button>') + '</td></tr>';
       });
-      if (res.cashDiff != null) out += '<tr><td>Guthaben</td><td class="n">' + (res.cashDiff ? 'Abweichung ' + signEur(res.cashDiff) : '✓ stimmt') + '</td><td class="n">' + (res.cashDiff ? '<button class="btn sm" data-apply-cash="1">Übernehmen</button>' : '') + '</td></tr>';
+      if (res.cashDiff != null) out += '<tr><td>Guthaben</td><td class="n">' + (res.cashDiff ? 'Abweichung ' + signEur(res.cashDiff) : '<span class="ok">' + inl('check') + 'stimmt</span>') + '</td><td class="n">' + (res.cashDiff ? '<button class="btn sm" data-apply-cash="1">Übernehmen</button>' : '') + '</td></tr>';
       el.querySelector('#rOut').innerHTML = out + '</tbody></table>';
-      el.querySelectorAll('[data-apply]').forEach(function (b) { b.onclick = function () { F.applyReconciliationRow(S, res.rows[+b.dataset.apply], today()); save(); b.outerHTML = '✓'; }; });
-      var bc = el.querySelector('[data-apply-cash]'); if (bc) bc.onclick = function () { F.setBalance(S, depId, st.cash, today()); save(); bc.outerHTML = '✓'; };
+      el.querySelectorAll('[data-apply]').forEach(function (b) { b.onclick = function () { F.applyReconciliationRow(S, res.rows[+b.dataset.apply], today()); save(); b.outerHTML = '<span class="ok">' + inl('check') + '</span>'; }; });
+      var bc = el.querySelector('[data-apply-cash]'); if (bc) bc.onclick = function () { F.setBalance(S, depId, st.cash, today()); save(); bc.outerHTML = '<span class="ok">' + inl('check') + '</span>'; };
     };
   });
 }
@@ -2084,7 +2243,7 @@ var depotSrc = { csv: null, pdf: null, acc: 'acc_depot' };
 function depotImportSheet(depId) {
   depotSrc = { csv: null, pdf: null, acc: depId || 'acc_depot' };
   openSheet('<h3>' + esc(acc(depotSrc.acc).name) + ' aktualisieren</h3><p class="muted small">Lade den <b>Transaktionsexport (CSV)</b> für Stückzahl und Einstandskurs und/oder die <b>Vermögensübersicht (PDF)</b> für aktuelle Kurse. Danach zeigt die App alle Abweichungen. Übernommen wird nur, was du antippst.</p>' +
-    '<div class="grid2"><label class="btn sec" style="margin:0">📄 CSV wählen<input type="file" id="diCsv" accept=".csv,text/csv,text/plain" hidden></label><label class="btn sec" style="margin:0">📑 PDF wählen<input type="file" id="diPdf" accept="application/pdf,.pdf" hidden></label></div>' +
+    '<div class="grid2"><label class="btn sec" style="margin:0">' + inl('doc') + 'CSV wählen<input type="file" id="diCsv" accept=".csv,text/csv,text/plain" hidden></label><label class="btn sec" style="margin:0">' + inl('doc') + 'PDF wählen<input type="file" id="diPdf" accept="application/pdf,.pdf" hidden></label></div>' +
     '<div id="diSrc" class="small muted" style="margin-top:8px"></div><div id="diOut"></div><button class="btn sec" id="diNo">Schließen</button>', function (el) {
     el.querySelector('#diNo').onclick = function () { closeSheet(); render(); };
     el.querySelector('#diCsv').onchange = function (e) {
@@ -2104,24 +2263,24 @@ function depotImportSheet(depId) {
 }
 function showDepotUpdate(el) {
   var c = depotSrc.csv, p = depotSrc.pdf, u = F.buildDepotUpdate(S, c, p, depotSrc.acc);
-  el.querySelector('#diSrc').innerHTML = (c ? '✓ CSV: ' + c.positions.length + ' Positionen' + (c.date ? ', letzte Buchung ' + shortDate(c.date) : '') : '○ keine CSV') + ' · ' +
-    (p ? '✓ PDF: ' + p.positions.length + ' Positionen' + (p.date ? ' zum ' + shortDate(p.date) : '') : '○ kein PDF');
+  el.querySelector('#diSrc').innerHTML = (c ? inl('check') + 'CSV: ' + c.positions.length + ' Positionen' + (c.date ? ', letzte Buchung ' + shortDate(c.date) : '') : '○ keine CSV') + ' · ' +
+    (p ? inl('check') + 'PDF: ' + p.positions.length + ' Positionen' + (p.date ? ' zum ' + shortDate(p.date) : '') : '○ kein PDF');
   function q(x) { return x == null ? '–' : String(+(+x).toFixed(6)).replace('.', ','); }
   function e(x) { return x == null ? '–' : eur(Math.round(x)); }
-  var label = { neu: '🆕 neu', abweichung: '✏️ Abweichung', ok: '✓', fehlt: '🗑️ nicht mehr im Depot' };
+  var label = { neu: inl('sparkle') + 'neu', abweichung: inl('pencil') + 'Abweichung', ok: '<span class="ok">' + inl('check') + '</span>', fehlt: inl('trash') + 'nicht mehr im Depot' };
   var open = u.rows.filter(function (r) { return r.status !== 'ok'; });
   var h = '<div style="overflow-x:auto;margin-top:12px"><table class="tbl"><thead><tr><th>Position</th><th class="n">Stück</th><th class="n">Einstand</th><th class="n">Kurs</th><th></th></tr></thead><tbody>';
   u.rows.sort(function (a, b) { return (a.status === 'ok') - (b.status === 'ok'); }).forEach(function (r) {
     var o = r.old || {}, n = r.next;
     function cell(ov, nv, f) { return ov != null && nv != null && Math.abs(ov - nv) > 1e-6 && f(ov) !== f(nv) ? '<span class="muted" style="text-decoration:line-through">' + f(ov) + '</span><br><b>' + f(nv) + '</b>' : f(nv != null ? nv : ov); }
-    h += '<tr><td>' + esc(n.name) + '<div class="small muted">' + esc(r.isin) + ' · ' + label[r.status] + (r.warn ? ' · ⚠️ ' + esc(r.warn) : '') + '</div></td>' +
+    h += '<tr><td>' + esc(n.name) + '<div class="small muted">' + esc(r.isin) + ' · ' + label[r.status] + (r.warn ? ' · ' + inl('alert') + esc(r.warn) : '') + '</div></td>' +
       '<td class="n">' + (r.status === 'fehlt' ? q(o.qty) : cell(o.qty, n.qty, q)) + '</td><td class="n">' + cell(o.buyPrice, n.buyPrice, e) + '</td><td class="n">' + cell(o.price, n.price, e) + '</td>' +
       '<td class="n">' + (r.status === 'ok' ? '' : '<button class="btn sm" data-dr="' + esc(r.isin) + '">' + (r.status === 'fehlt' ? 'Entfernen' : 'Übernehmen') + '</button>') + '</td></tr>';
   });
-  if (u.cash) h += '<tr><td>Cash (Depotkonto)' + (u.cash.warn ? '<div class="small muted">⚠️ ' + esc(u.cash.warn) + '</div>' : '') + '</td><td></td><td></td><td class="n">' + (u.cash.diff ? '<span class="muted" style="text-decoration:line-through">' + eur(u.cash.old) + '</span><br><b>' + eur(u.cash.next) + '</b>' : eur(u.cash.next)) + '</td><td class="n">' + (u.cash.diff ? '<button class="btn sm" data-dcash="1">Übernehmen</button>' : '') + '</td></tr>';
+  if (u.cash) h += '<tr><td>Cash (Depotkonto)' + (u.cash.warn ? '<div class="small muted">' + inl('alert') + esc(u.cash.warn) + '</div>' : '') + '</td><td></td><td></td><td class="n">' + (u.cash.diff ? '<span class="muted" style="text-decoration:line-through">' + eur(u.cash.old) + '</span><br><b>' + eur(u.cash.next) + '</b>' : eur(u.cash.next)) + '</td><td class="n">' + (u.cash.diff ? '<button class="btn sm" data-dcash="1">Übernehmen</button>' : '') + '</td></tr>';
   h += '</tbody></table></div>';
   var pending = open.length + (u.cash && u.cash.diff ? 1 : 0);
-  h += pending ? '<button class="btn" id="diAll">Alle ' + pending + ' Änderungen übernehmen</button>' : '<div class="banner b" style="margin-top:8px">✅ Depot stimmt mit der Datei überein.</div>';
+  h += pending ? '<button class="btn" id="diAll">Alle ' + pending + ' Änderungen übernehmen</button>' : '<div class="banner b" style="margin-top:8px">' + bIc('checkCircle') + 'Depot stimmt mit der Datei überein.</div>';
   el.querySelector('#diOut').innerHTML = h;
   el.querySelectorAll('[data-dr]').forEach(function (b) { b.onclick = function () {
     var r = u.rows.filter(function (x) { return x.isin === b.dataset.dr; })[0]; F.applyDepotRow(S, r, today()); save(); showDepotUpdate(el); }; });
@@ -2146,14 +2305,16 @@ function renderAbschluss() {
   var months = closeMonths(), mi = months.indexOf(m);
   var others = open.filter(function (x) { return x !== m; });
   var h = pageHead(m, 'cmstep', mi > 0, mi < months.length - 1);
-  if (others.length) h += '<div class="banner y">🗓️ Ebenfalls noch offen: ' + others.map(function (x) { return esc(monthName(x)); }).join(', ') + '</div>';
-  if (done) h += '<div class="banner b">✅ Abgeschlossen am ' + shortDate(S.monthClosings.filter(function (c) { return c.month === m; })[0].closedAt) + '. Erneut speichern aktualisiert den Snapshot.</div>';
+  if (others.length) h += '<div class="banner y">' + bIc('calCheck') + 'Ebenfalls noch offen: ' + others.map(function (x) { return esc(monthName(x)); }).join(', ') + '</div>';
+  // Kennzahl: offene Kontoabgleiche (aktive Konten ohne eingetragenen Bankstand); nach dem Speichern „Abgeschlossen“
+  if (done) h += kpi('Monatsabschluss', 'Abgeschlossen', 'pos', 'am ' + shortDate(S.monthClosings.filter(function (c) { return c.month === m; })[0].closedAt) + '. Erneut speichern aktualisiert den Snapshot.');
+  else h += kpi('Abgleich offen', '<span id="cmOpen">' + cmOpenText(S.accounts.filter(function (a) { return !a.archived; }).length) + '</span>', '', 'Trag unten den Kontostand laut Bank ein.');
   function cmp(c) { return c.abs === 0 ? '±0' : signEur(c.abs) + (c.pct == null ? '' : ' (' + (c.pct > 0 ? '+' : '') + c.pct.toFixed(1).replace('.', ',') + ' %)'); }
   h += '<div class="dgrid"><div class="card"><div class="muted small">Einnahmen</div><div class="stat num">' + eur(r.income) + '</div><div class="small muted">ggü. Vormonat ' + cmp(r.vsPrev.income) + '</div></div>' +
     '<div class="card"><div class="muted small">Ausgaben</div><div class="stat num">' + eur(r.expenses) + '</div><div class="small muted">ggü. Vormonat ' + cmp(r.vsPrev.expenses) + '</div></div>' +
     '<div class="card"><div class="muted small">Sparquote</div><div class="stat num">' + pct(r.savingsRate) + '</div></div></div>';
   h += '<div class="cols"><div><h2>Top 3 Ausgaben</h2><div class="card"><table class="tbl"><tbody>' + (r.top3.length ? r.top3.map(function (c, i) { return '<tr><td>' + (i + 1) + '. ' + catLabel(c) + '</td><td class="n">' + eur(c.ist) + '</td></tr>'; }).join('') : '<tr><td class="muted">Keine Ausgaben</td></tr>') + '</tbody></table></div>' +
-    '<h2>Budgetüberschreitungen</h2><div class="card"><table class="tbl"><tbody>' + (r.overruns.length ? r.overruns.map(function (c) { return '<tr><td>🔴 ' + esc(c.name) + '</td><td class="n neg">+' + eur(c.over) + '</td></tr>'; }).join('') : '<tr><td>Keine ✓</td></tr>') + '</tbody></table></div></div>';
+    '<h2>Budgetüberschreitungen</h2><div class="card"><table class="tbl"><tbody>' + (r.overruns.length ? r.overruns.map(function (c) { return '<tr><td><span class="ii" style="color:var(--red)">' + ico('alertCircle') + '</span>' + esc(c.name) + '</td><td class="n neg">+' + eur(c.over) + '</td></tr>'; }).join('') : '<tr><td class="ok">' + inl('check') + 'Keine</td></tr>') + '</tbody></table></div></div>';
   var g = r.goal;
   h += '<div><h2>Aktives Ziel</h2><div class="card">' + (g ? '<div class="row"><b>' + esc(g.name) + '</b><span class="num">' + Math.round(g.progress * 100) + ' %</span></div><div class="bar"><i class="g" style="width:' + Math.min(100, g.progress * 100) + '%"></i></div><div class="small muted" style="margin-top:8px">' + (g.forecast && g.forecast.date ? 'Prognose: ' + esc(monthName(g.forecast.date)) : 'keine Prognose') + '</div>' : 'Kein Ziel aktiv') + '</div>' +
     '<h2>Fazit</h2><div class="card small">' +
@@ -2169,6 +2330,12 @@ function renderAbschluss() {
     }).join('') + '</tbody></table></div>';
   h += '<button class="btn" data-act="saveClosing" data-cm="' + m + '">' + (done ? 'Abschluss erneut speichern' : 'Abschluss speichern') + (F.isLateClosing(m, t) ? ' (verspätet)' : '') + '</button>';
   $('#app').innerHTML = h;
+}
+function cmOpenText(n) { return n === 0 ? 'Alle eingetragen' : n + (n === 1 ? ' Konto' : ' Konten'); }
+function updateCmOpen() {
+  var el = $('#cmOpen'); if (!el) return;
+  var n = 0; document.querySelectorAll('[data-bal]').forEach(function (i) { if (!i.value.trim()) n++; });
+  el.textContent = cmOpenText(n); el.parentNode.classList.toggle('pos', n === 0);
 }
 function saveClosing(m) {
   var t = today(), lt = F.leftoverTransfers(S, m, t), n = 0;
@@ -2193,15 +2360,29 @@ document.getElementById('tabs').addEventListener('click', function (e) {
   view = b.dataset.tab; window.scrollTo(0, 0); animNext = true; render();
 });
 
+// ---------------------------------------------------------------- Backup-Erinnerung
+function bkOpt() { var d = dev(); return { secondary: d.role === 'zweit', lastImportAt: d.lastImportAt || null, snoozedUntil: d.snoozedUntil || null }; }
+function bk() { return F.backupStatus(S, today(), bkOpt()); }
+function bkText(b) {
+  if (b.reason === 'nie') return 'Noch kein Backup. Exportiere die Datei nach iCloud Drive.';
+  if (b.reason === 'tage') return 'Letzter Export vor ' + b.days + ' Tagen. Zeit für ein Backup.';
+  if (b.reason === 'buchungen') return b.changes + ' neue Buchungen seit dem letzten Export. Zeit für ein Backup.';
+  return 'Auf diesem Gerät hat sich seit dem Import etwas geändert. Exportieren, damit das andere Gerät es bekommt.';
+}
+function importBanner() {
+  if (dev().role !== 'zweit' || !importPrompt) return '';
+  return '<div class="banner b">' + bIc('cloud') + '<span>Neueste Datei aus iCloud laden?</span><button data-act="import">Importieren</button><button data-act="noImport" aria-label="Ausblenden">' + ico('xmark') + '</button></div>';
+}
 function banners() {
   var out = '', t = today();
   var rp = F.reallocationProposal(S, t);
-  if (rp) out += '<div class="banner b">💡 ' + (rp.kind === 'tilgung' ? 'Kreditkarte getilgt: ' : 'Notgroschen erreicht: ') + eur(rp.freed) + ' pro Monat werden frei. Vorschlag: ' +
+  if (rp) out += '<div class="banner b">' + bIc('bulb') + (rp.kind === 'tilgung' ? 'Kreditkarte getilgt: ' : 'Notgroschen erreicht: ') + eur(rp.freed) + ' pro Monat werden frei. Vorschlag: ' +
     rp.changes.map(function (c) { return esc(acc(c.accountId).name) + ' ' + eur(c.from) + ' → ' + eur(c.to); }).join(', ') +
     (rp.changes.some(function (c) { return U.byId(S.accounts, c.accountId) && U.byId(S.accounts, c.accountId).type === 'depot'; }) ? '. Danach den Sparplan beim Broker anpassen.' : '.') +
     ' Daueraufträge in der Bank-App entsprechend ändern.<button data-act="realloc">Übernehmen</button></div>';
-  if (F.exportDue(S, t)) out += '<div class="banner y">💾 ' + (S.meta.lastExport ? 'Letzter Export am ' + shortDate(S.meta.lastExport) : 'Noch kein Export') + ' – Zeit für ein Backup.<button data-act="export">Export</button></div>';
-  return out;
+  var b = bk();
+  if (b.due) out += '<div class="banner y">' + bIc('share') + '<span>' + esc(bkText(b)) + '</span><button data-act="export">Export</button><button data-act="snooze">Später</button></div>';
+  return importBanner() + out;
 }
 
 // --- Schnelleingabe
@@ -2218,17 +2399,17 @@ function renderEingabe() {
   var display = amt.replace(/^(\d+)/, function (m) { return Number(m).toLocaleString('de-DE'); });
   var accounts = F.entryAccounts(S);
   var cats = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
-  $('#app').innerHTML = closingBanner() + (F.exportDue(S, t) ? '<div class="qe-top" style="color:var(--yellow)"><span>💾 Backup fällig</span><button class="chip" data-act="export" style="min-height:30px;padding:4px 12px">Export</button></div>' : '') +
+  $('#app').innerHTML = closingBanner() + importBanner() + (bk().due ? '<div class="qe-top qe-bk"><span>' + inl('share') + 'Backup fällig</span><span><button class="chip" data-act="snooze">Später</button><button class="chip" data-act="export">Export</button></span></div>' : '') +
     '<div class="qe-top"><span>Heute: <b class="num" style="color:var(--text)">' + eur(day.spentToday) + '</b></span>' +
     (accRow ? '<span>' + esc(accRow.name.replace(/ \(.*\)/, '')) + ' Rest: <b class="num ' + (accRow.rest < 0 ? 'neg' : 'pos') + '">' + eur(accRow.rest) + '</b></span>' : '') + '</div>' +
     '<div class="amount num' + (qe.amount ? '' : ' zero') + '" id="amt">' + esc(display) + ' €</div>' +
-    '<div class="chips"><button class="chip" data-act="editEntryAcc" aria-label="Konten bearbeiten">✏️</button>' + accounts.map(function (a) { return '<button class="chip' + (a.id === qe.accountId ? ' on' : '') + '" data-acc="' + a.id + '">' + esc(a.name.replace(/ \(.*\)/, '')) + '</button>'; }).join('') + '</div>' +
+    '<div class="chips"><button class="chip" data-act="editEntryAcc" aria-label="Konten bearbeiten"><span class="ii" style="margin:0">' + ico('pencil') + '</span></button>' + accounts.map(function (a) { return '<button class="chip' + (a.id === qe.accountId ? ' on' : '') + '" data-acc="' + a.id + '">' + esc(a.name.replace(/ \(.*\)/, '')) + '</button>'; }).join('') + '</div>' +
     '<div class="chips">' +
-      '<button class="chip' + (qe.date && qe.date !== t ? ' on' : '') + '" data-act="date">📅 ' + (qe.date && qe.date !== t ? shortDate(qe.date) : 'Heute') + '</button>' +
-      '<button class="chip' + (qe.note ? ' on' : '') + '" data-act="note">✏️ ' + (qe.note ? esc(qe.note.slice(0, 18)) : 'Notiz') + '</button>' +
-      '<button class="chip flag' + (qe.reimb ? ' on' : '') + '" data-act="reimb">↩️ Wird erstattet</button>' +
+      '<button class="chip' + (qe.date && qe.date !== t ? ' on' : '') + '" data-act="date">' + inl('calendar') + (qe.date && qe.date !== t ? shortDate(qe.date) : 'Heute') + '</button>' +
+      '<button class="chip' + (qe.note ? ' on' : '') + '" data-act="note">' + inl('note') + (qe.note ? esc(qe.note.slice(0, 18)) : 'Notiz') + '</button>' +
+      '<button class="chip flag' + (qe.reimb ? ' on' : '') + '" data-act="reimb">' + inl('undo') + 'Wird erstattet</button>' +
     '</div>' +
-    '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(function (k) { return '<button data-key="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
+    '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(function (k) { return '<button data-key="' + k + '"' + (k === '⌫' ? ' aria-label="Löschen">' + ico('delL') : '>' + k) + '</button>'; }).join('') + '</div>' +
     '<div class="cats' + (qe.amount ? '' : ' disabled') + '">' + cats.map(function (c) {
       var p = c.soll ? Math.min(100, c.ist / c.soll * 100) : 0;
       return '<button class="cat" data-cat="' + c.id + '"><span class="e">' + catIcon(c.icon) + '</span>' + esc(c.name) +
@@ -2277,7 +2458,7 @@ function renderMonat() {
     return { name: a.name, budget: soll, rest: soll - ist };
   });
   var h = pageHead(m, 'mon') + closingBanner() + banners();
-  if (!zb.balanced) h += '<div class="banner ' + (zb.toDistribute < 0 ? 'r' : 'y') + '">⚖️ ' + (zb.toDistribute < 0 ? 'Überplant: ' : 'Noch zu verteilen: ') + '<b class="num">' + eur(Math.abs(zb.toDistribute)) + '</b><button data-tab-go="konten">Ansehen</button></div>';
+  if (!zb.balanced) h += '<div class="banner ' + (zb.toDistribute < 0 ? 'r' : 'y') + '">' + bIc('scale') + (zb.toDistribute < 0 ? 'Überplant: ' : 'Noch zu verteilen: ') + '<b class="num">' + eur(Math.abs(zb.toDistribute)) + '</b><button data-tab-go="konten">Ansehen</button></div>';
   h += kpi('Rest-Budget', eur(vSoll - vIst), vSoll - vIst < 0 ? 'neg' : '', 'ausgegeben ' + eur(vIst) + ' von ' + eur(vSoll),
     '<div class="bar"><i class="' + pctClass(vSoll ? vIst / vSoll * 100 : 0) + '" style="width:' + Math.min(100, vSoll ? vIst / vSoll * 100 : 0) + '%"></i></div>' +
     '<div class="row small muted" style="margin-top:8px"><span>Einnahmen ' + eur(gv.income) + '</span><span>Sparquote ' + (gv.savingsRate == null ? '–' : gv.savingsRate.toFixed(1).replace('.', ',') + ' %') + '</span></div>');
@@ -2290,7 +2471,7 @@ function renderMonat() {
       '<div class="small muted" style="margin-top:8px">' + (gs.type === 'schuldenfrei' ? 'Noch ' + eur(gs.remaining) + ' Schulden' : eur(gs.current) + ' von ' + eur(gs.target)) +
       (gs.forecast && gs.forecast.date ? ' · Prognose: <b style="color:var(--text)">' + esc(monthName(gs.forecast.date)) + '</b>' : ' · keine Prognose möglich') + '</div></div>';
   }
-  if (gv.lever) h += '<div class="banner b">🎯 Größter Sparhebel: <b>' + esc(gv.lever.name) + '</b>' + (gv.lever.reason === 'ueberschreitung' ? ' (' + eur(gv.lever.amount) + ' drüber)' : ' (' + Math.round(gv.lever.share) + ' % der variablen Ausgaben)') + '</div>';
+  if (gv.lever) h += '<div class="banner b">' + bIc('target') + 'Größter Sparhebel: <b>' + esc(gv.lever.name) + '</b>' + (gv.lever.reason === 'ueberschreitung' ? ' (' + eur(gv.lever.amount) + ' drüber)' : ' (' + Math.round(gv.lever.share) + ' % der variablen Ausgaben)') + '</div>';
   h += '<h2>Kategorien</h2><div class="card list">' + variable.map(function (c) {
     return '<div class="item"><span class="e">' + catIcon(c.icon) + '</span><div class="t"><div class="row"><span>' + esc(c.name) + '</span><span class="num small">' + eur(c.ist) + ' / ' + eur(c.soll) + '</span></div>' +
       '<div class="bar"><i class="' + pctClass(c.pct) + '" style="width:' + Math.min(100, c.pct === Infinity ? 100 : c.pct) + '%"></i></div></div></div>';
@@ -2298,7 +2479,7 @@ function renderMonat() {
   h += '<h2>Offene Erstattungen · ' + eur(F.openClaimsTotal(S)) + '</h2>';
   h += claims.length ? '<div class="card list">' + claims.map(function (c) {
     return '<div class="item"><span class="e">' + ico('undo') + '</span><div class="t"><div>' + esc(c.description) + '</div><div class="muted small">' + shortDate(c.date) + '</div></div><span class="num">' + eur(c.amount) + '</span><button class="btn sm" data-settle="' + c.id + '">Erstattet</button></div>';
-  }).join('') + '</div>' : '<div class="card empty">Keine offenen Erstattungen 🎉</div>';
+  }).join('') + '</div>' : '<div class="card empty">Keine offenen Erstattungen</div>';
   $('#app').innerHTML = h;
 }
 function settleSheet(id) {
@@ -2328,20 +2509,135 @@ function txRow(t) {
     return '<button class="item" style="width:100%;text-align:left" data-tx="' + t.id + '"><span class="e">' + icon + '</span><div class="t"><div>' + esc(title) +
       (t.reimbursable ? '<span class="tag y">erstattbar</span>' : '') + (t.standingOrderId ? '<span class="tag">Dauerauftrag</span>' : '') + '</div><div class="muted small">' + esc(t.note ? t.note + ' · ' + sub : sub) + '</div></div><span class="num ' + cls + '">' + amt + '</span></button>';
 }
-function renderVerlauf() {
+function histFilter() { return { month: hist.all ? null : (hist.month || U.monthOf(today())), text: hist.q, accounts: hist.accounts, categories: hist.categories, types: hist.types }; }
+function histActive() { return !!(hist.q.trim() || hist.all || hist.accounts.length || hist.categories.length || hist.types.length); }
+function monthOnly(m) { var p = m.split('-'); return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('de-DE', { month: 'long' }); }
+function verlaufKpi(list) {
   var m = hist.month || U.monthOf(today());
-  var txs = S.transactions.filter(function (t) { return U.monthOf(t.date) === m; })
-    .sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
-  var h = pageHead(m, 'month');
-  if (!txs.length) h += '<div class="card empty">Keine Buchungen in diesem Monat.</div>';
-  var lastDay = null, inner = '';
-  txs.forEach(function (t) {
-    if (t.date !== lastDay) { if (lastDay) inner += '</div>'; inner += '<div class="daysep">' + esc(dayName(t.date)) + '</div><div class="card list">'; lastDay = t.date; }
-    inner += txRow(t);
-  });
-  if (lastDay) inner += '</div>';
-  $('#app').innerHTML = h + inner;
+  if (histActive()) {
+    var r = F.sumTransactions(list), parts = [r.count + (r.count === 1 ? ' Buchung' : ' Buchungen')];
+    if (r.expenses) parts.push('Ausgaben ' + eur(r.expenses));
+    if (r.income) parts.push('Einnahmen ' + eur(r.income));
+    return kpi('Summe Treffer' + (hist.all ? ' (alle Monate)' : ' ' + esc(monthOnly(m))), r.onlyTransfers ? eur(r.total) : signEur(r.total), !r.onlyTransfers && r.total < 0 ? 'neg' : r.total > 0 && !r.onlyTransfers ? 'pos' : '', '<span class="num">' + parts.join(' · ') + '</span>');
+  }
+  var c = F.spendingComparison(S, m, today());
+  var sub = c.diff === 0 ? 'Gleich viel wie im ' + esc(monthOnly(c.prevMonth)) : '<b class="' + (c.diff > 0 ? 'neg' : 'pos') + '">' + signEur(c.diff) + '</b> ggü. ' + esc(monthOnly(c.prevMonth)) + (c.partial ? ' bis zum ' + c.prevDay + '.' : '');
+  return kpi('Ausgaben ' + esc(monthOnly(m)), eur(c.current), '', '<span class="num">' + sub + '</span>');
 }
+function verlaufList(list) {
+  if (!list.length) return '<div class="card empty">' + (histActive() ? 'Keine Treffer.' : 'Keine Buchungen in diesem Monat.') + '</div>';
+  var lastDay = null, inner = '', y = today().slice(0, 4);
+  list.forEach(function (t) {
+    if (t.date !== lastDay) { if (lastDay) inner += '</div>'; inner += '<div class="daysep">' + esc(dayName(t.date)) + (t.date.slice(0, 4) !== y ? ' ' + t.date.slice(0, 4) : '') + '</div><div class="card list swc">'; lastDay = t.date; }
+    // Wischen: nach links „Löschen“, nach rechts „Bearbeiten“ (wie iOS Mail)
+    inner += '<div class="sw" data-sw="' + t.id + '"><div class="swa swl" data-swa="edit">' + ico('pencil') + 'Bearbeiten</div><div class="swa swr" data-swa="del">Löschen' + ico('trash') + '</div>' + txRow(t) + '</div>';
+  });
+  return inner + '</div>';
+}
+function updateVerlauf() { var list = F.filterTransactions(S, histFilter()); $('#vKpi').innerHTML = verlaufKpi(list); $('#vList').innerHTML = verlaufList(list); }
+function renderVerlauf() {
+  var m = hist.month || U.monthOf(today()), list = F.filterTransactions(S, histFilter());
+  function fchip(key, label, n) { return '<button class="chip' + (n ? ' on' : '') + '" data-vf="' + key + '">' + label + (n ? ' · ' + n : '') + '</button>'; }
+  var h = pageHead(m, 'month') + '<div id="vKpi">' + verlaufKpi(list) + '</div>' +
+    '<div class="search">' + ico('search') + '<input id="vq" type="search" enterkeyhint="search" autocomplete="off" placeholder="Suchen: Rewe, 12,50, >100" value="' + esc(hist.q) + '"></div>' +
+    '<div class="chips">' + '<button class="chip' + (hist.all ? ' on' : '') + '" data-vf="all">Alle Monate</button>' + fchip('acc', 'Konto', hist.accounts.length) + fchip('cat', 'Kategorie', hist.categories.length) + fchip('type', 'Art', hist.types.length) +
+    (histActive() ? '<button class="chip" data-vf="reset">' + inl('xmark') + 'Zurücksetzen</button>' : '') + '</div>' +
+    '<div id="vList">' + verlaufList(list) + '</div>';
+  $('#app').innerHTML = h;
+}
+// Filter-Sheet: Mehrfachauswahl, wirkt sofort
+function filterSheet(key) {
+  var title = { acc: 'Konto', cat: 'Kategorie', type: 'Art' }[key], field = { acc: 'accounts', cat: 'categories', type: 'types' }[key], opts;
+  if (key === 'acc') opts = S.accounts.map(function (a) { return { id: a.id, name: a.name + (a.archived ? ' (gelöscht)' : '') }; });
+  else if (key === 'cat') opts = S.categories.map(function (c) { return { id: c.id, name: c.name, icon: c.icon }; });
+  else opts = Object.keys(F.TX_LABEL).map(function (k) { return { id: k, name: F.TX_LABEL[k] }; });
+  function body() {
+    return '<h3>' + title + '</h3><p class="muted small">Mehrfachauswahl möglich. Ohne Auswahl wird nicht gefiltert.</p><div class="card list">' + opts.map(function (o) {
+      var on = hist[field].indexOf(o.id) >= 0;
+      return '<button class="item" style="width:100%;text-align:left" data-fopt="' + o.id + '">' + (o.icon ? '<span class="e">' + catIcon(o.icon) + '</span>' : '') + '<div class="t"><div>' + esc(o.name) + '</div></div><span class="e" style="color:var(--accent)">' + (on ? ico('check') : '') + '</span></button>';
+    }).join('') + '</div><button class="btn" id="fOk">Fertig</button>' + (hist[field].length ? '<button class="btn sec" id="fClr">Auswahl leeren</button>' : '');
+  }
+  openSheet(body(), function bind(el) {
+    el.querySelectorAll('[data-fopt]').forEach(function (b) { b.onclick = function () {
+      var id = b.dataset.fopt, i = hist[field].indexOf(id); if (i >= 0) hist[field].splice(i, 1); else hist[field].push(id);
+      var top = el.scrollTop; el.innerHTML = '<div class="grab"></div>' + body(); el.scrollTop = top; bind(el); render();
+    }; });
+    el.querySelector('#fOk').onclick = closeSheet;
+    var c = el.querySelector('#fClr'); if (c) c.onclick = function () { hist[field] = []; closeSheet(); render(); };
+  });
+}
+// Buchung löschen mit „Rückgängig“; Dauerauftrags- und Erstattungsbuchungen erst nach Rückfrage (Nico, 15.12.2026)
+function deleteTx(id, onCancel) {
+  var t = U.byId(S.transactions, id); if (!t) return;
+  var go = function () {
+    var copy = U.clone(t), claim = t.claimId ? U.clone(U.byId(S.claims, t.claimId)) : null;
+    F.deleteTransaction(S, id); save(); render();
+    toast('Buchung gelöscht', function () {
+      S.transactions.push(copy);
+      if (claim) { S.claims = S.claims.filter(function (c) { return c.id !== claim.id; }); S.claims.push(claim); }
+      save(); render();
+    });
+  };
+  var hint = t.standingOrderId ? 'Die Buchung stammt aus einem Dauerauftrag. Gelöscht wird nur diese eine Buchung, der Dauerauftrag selbst bleibt.'
+    : t.type === 'erstattung' ? 'Das ist eine Erstattung. Nach dem Löschen ist die zugehörige Forderung wieder offen.' : null;
+  if (!hint) return go();
+  openSheet('<h3>Buchung wirklich löschen?</h3><p class="muted">' + esc(hint) + '</p><button class="btn danger" id="cOk">Löschen</button><button class="btn sec" id="cNo">Abbrechen</button>', function (el) {
+    el.querySelector('#cOk').onclick = function () { closeSheet(); go(); };
+    el.querySelector('#cNo').onclick = function () { closeSheet(); if (onCancel) onCancel(); };
+  });
+}
+// ---- Wischgesten (Touch). Kurz wischen zeigt den Button, ganz durchwischen löst direkt aus.
+var SW_BTN = 128, swOpen = null, swT = null, swBlock = 0;
+function swSet(row, x, anim) {
+  var it = row.querySelector('.item'); it.style.transition = anim ? '' : 'none'; it.style.transform = x ? 'translateX(' + x + 'px)' : '';
+  row.classList.toggle('toR', x > 0); row.classList.toggle('toL', x < 0); row._x = x;
+}
+function swClose() { if (swOpen) { swSet(swOpen, 0, true); swOpen = null; } }
+function swAction(row, act) {
+  var id = row.dataset.sw; swOpen = null;
+  if (act === 'edit') { swSet(row, 0, true); return txSheet(id); }
+  deleteTx(id, function () { swSet(row, 0, true); });
+}
+$('#app').addEventListener('touchstart', function (e) {
+  var row = e.target.closest('.sw'); if (swOpen && swOpen !== row) swClose();
+  if (!row || e.touches.length > 1) { swT = null; return; }
+  swT = { row: row, x0: e.touches[0].clientX, y0: e.touches[0].clientY, base: row._x || 0, mode: null, x: row._x || 0 };
+}, { passive: true });
+$('#app').addEventListener('touchmove', function (e) {
+  if (!swT) return;
+  var dx = e.touches[0].clientX - swT.x0, dy = e.touches[0].clientY - swT.y0;
+  if (!swT.mode) { if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) swT.mode = 'h'; else if (Math.abs(dy) > 8) { swT.mode = 'v'; } }
+  if (swT.mode !== 'h') return;
+  e.preventDefault();
+  var w = swT.row.offsetWidth; swT.x = Math.max(-w, Math.min(w, swT.base + dx)); swSet(swT.row, swT.x, false);
+}, { passive: false });
+$('#app').addEventListener('touchend', function () {
+  if (!swT) return; var st = swT; swT = null;
+  if (st.mode !== 'h') return;
+  swBlock = Date.now();
+  var w = st.row.offsetWidth, x = st.x;
+  if (Math.abs(x) > w * 0.6) { swSet(st.row, x > 0 ? w : -w, true); setTimeout(function () { swAction(st.row, x > 0 ? 'edit' : 'del'); }, 180); }
+  else if (Math.abs(x) > 48) { swSet(st.row, x > 0 ? SW_BTN : -SW_BTN, true); swOpen = st.row; }
+  else { swSet(st.row, 0, true); if (swOpen === st.row) swOpen = null; }
+});
+// iPad mit Maus/Trackpad: Rechtsklick-Menü
+$('#app').addEventListener('contextmenu', function (e) {
+  var row = e.target.closest('.sw'); if (!row) return;
+  e.preventDefault(); var id = row.dataset.sw;
+  openSheet('<h3>Buchung</h3><button class="btn sec" id="xEdit">' + inl('pencil') + 'Bearbeiten</button><button class="btn danger" id="xDel">' + inl('trash') + 'Löschen</button><button class="btn sec" id="xNo">Abbrechen</button>', function (el) {
+    el.querySelector('#xEdit').onclick = function () { closeSheet(); txSheet(id); };
+    el.querySelector('#xDel').onclick = function () { closeSheet(); deleteTx(id); };
+    el.querySelector('#xNo').onclick = closeSheet;
+  });
+});
+$('#app').addEventListener('change', function (e) {
+  if (e.target.id === 'bkDays') { var n = Math.round(+e.target.value); if (n >= 1 && n <= 90) { S.meta.backupDays = n; save(); toast('Erinnerung nach ' + n + ' Tagen ✓'); render(); } else { toast('Bitte 1 bis 90 Tage'); render(); } }
+  if (e.target.dataset && e.target.dataset.act === 'bkTx') { S.meta.backupTxReminder = e.target.checked; save(); render(); }
+});
+$('#app').addEventListener('input', function (e) {
+  if (e.target.id === 'vq') { hist.q = e.target.value; return updateVerlauf(); }
+  if (e.target.dataset.bal != null) updateCmOpen();
+});
 var TX_LABEL = { ausgabe: 'Ausgabe', einnahme: 'Einnahme', umbuchung: 'Umbuchung', erstattung: 'Erstattung', korrektur: 'Korrektur' };
 function txAccountOptions(sel, filter) { // archiviertes Konto der Buchung bleibt auswählbar
   return S.accounts.filter(function (a) { return (!a.archived || a.id === sel) && (!filter || filter(a)); })
@@ -2361,7 +2657,7 @@ function txSheet(id) {
     (t.type === 'ausgabe' || t.type === 'einnahme' ? '<label class="f">Kategorie</label><select id="tCat">' + S.categories.filter(function (c) { return (c.kind === 'einnahme') === (t.type === 'einnahme'); })
       .map(function (c) { return '<option value="' + c.id + '"' + (c.id === t.categoryId ? ' selected' : '') + '>' + esc(c.name) + '</option>'; }).join('') + '</select>' : '') +
     '<label class="f">Notiz</label><input id="tNote" value="' + esc(t.note || '') + '">' +
-    (t.type === 'ausgabe' ? '<label class="row" style="padding:8px 0"><span><input type="checkbox" id="tReimb"' + (t.reimbursable ? ' checked' : '') + (settled ? ' disabled' : '') + ' style="width:22px;height:22px;vertical-align:-5px"> ↩️ Wird erstattet</span></label>' : '') +
+    (t.type === 'ausgabe' ? '<label class="row" style="padding:8px 0"><span><input type="checkbox" id="tReimb"' + (t.reimbursable ? ' checked' : '') + (settled ? ' disabled' : '') + ' style="width:22px;height:22px;vertical-align:-5px"> ' + inl('undo') + 'Wird erstattet</span></label>' : '') +
     '<button class="btn" id="tOk">Speichern</button><button class="btn danger" id="tDel">Löschen</button><button class="btn sec" id="tNo">Abbrechen</button>';
   openSheet(h, function (el) {
     el.querySelector('#tNo').onclick = closeSheet;
@@ -2382,11 +2678,7 @@ function txSheet(id) {
         var cur = U.byId(S.transactions, id); if (cur) Object.assign(cur, copy); S.claims = claimsCopy; save(); render();
       });
     };
-    el.querySelector('#tDel').onclick = function () {
-      var copy = U.clone(t), claim = t.claimId ? U.clone(U.byId(S.claims, t.claimId)) : null;
-      F.deleteTransaction(S, id); save(); closeSheet(); render();
-      toast('Buchung gelöscht', function () { S.transactions.push(copy); if (claim && !U.byId(S.claims, claim.id)) S.claims.push(claim); save(); render(); });
-    };
+    el.querySelector('#tDel').onclick = function () { closeSheet(); deleteTx(id); };
   });
 }
 
@@ -2395,15 +2687,15 @@ var TYPE_LABEL = { giro: 'Giro', budget: 'Budget', sparen: 'Sparen', depot: 'Dep
 function renderKonten() {
   var t = today(), m = U.monthOf(t), bs = F.balanceSheet(S, t), zb = F.zeroBased(S, m, t);
   var h = pageHead('Konten') + kpi('Nettovermögen', eur(bs.netWorth), bs.netWorth < 0 ? 'neg' : '', '<span class="num">Vermögen ' + eur(bs.totalAssets) + ' · Schulden ' + eur(bs.totalLiabilities) + '</span>') +
-    '<button class="btn" data-act="transfer">🔁 Umbuchung</button>';
+    '<button class="btn" data-act="transfer">' + inl('transfer') + 'Umbuchung</button>';
   h += '<h2>Kontostände</h2><div class="card list">' + S.accounts.filter(function (a) { return !a.archived; }).map(function (a) {
     var b = F.accountBalance(S, a.id, t) + (a.type === 'depot' ? F.depotValue(S, a.id) : 0);
     return '<button class="item" style="width:100%;text-align:left" data-account="' + a.id + '"><div class="t"><div>' + esc(a.name) + '</div><div class="muted small">' + TYPE_LABEL[a.type] + (a.interestRate ? ' · ' + String(a.interestRate).replace('.', ',') + ' % p. a.' : '') + '</div></div><span class="num ' + (b < 0 ? 'neg' : '') + '">' + eur(b) + '</span></button>';
   }).join('') + '</div><button class="btn sec" data-act="newAcc">+ Konto anlegen</button>';
   h += '<h2>Daueraufträge · ' + esc(monthName(m)) + '</h2>';
-  h += '<div class="banner ' + (zb.balanced ? 'b' : zb.toDistribute < 0 ? 'r' : 'y') + '">' + (zb.balanced ? '✅ Alles verteilt (Netto − Zuweisungen = 0)' : (zb.toDistribute < 0 ? '⚠️ Überplant um ' : '⚖️ Noch zu verteilen: ') + '<b class="num">&nbsp;' + eur(Math.abs(zb.toDistribute)) + '</b>') + '</div>';
+  h += '<div class="banner ' + (zb.balanced ? 'b' : zb.toDistribute < 0 ? 'r' : 'y') + '">' + (zb.balanced ? bIc('checkCircle') + 'Alles verteilt (Netto − Zuweisungen = 0)' : (zb.toDistribute < 0 ? bIc('alert') + 'Überplant um ' : bIc('scale') + 'Noch zu verteilen: ') + '<b class="num">&nbsp;' + eur(Math.abs(zb.toDistribute)) + '</b>') + '</div>';
   var rec = F.recommendation(S, t);
-  if (rec.actions.length) h += '<div class="card small">' + rec.actions.map(function (a) { return '<div>💡 ' + esc(a.text) + '</div>'; }).join('') + '</div>';
+  if (rec.actions.length) h += '<div class="card small">' + rec.actions.map(function (a) { return '<div>' + inl('bulb') + esc(a.text) + '</div>'; }).join('') + '</div>';
   h += '<div class="card list">' + S.standingOrders.map(function (so) {
     var to = so.toAccountId ? acc(so.toAccountId).name : (so.payee || cat(so.categoryId).name);
     var from = so.fromAccountId ? acc(so.fromAccountId).name : (so.payee || 'Extern');
@@ -2483,12 +2775,12 @@ function entryAccountsSheet() {
   var row = function (a, i, on) {
     return '<div class="item" style="flex-wrap:wrap;row-gap:8px"><div class="t" style="flex-basis:100%"><div>' + esc(a.name) + '</div><div class="muted small">' + TYPE_LABEL[a.type] + '</div></div>' +
       '<div style="display:flex;gap:6px;flex:1;justify-content:flex-end">' +
-      (on ? '<button class="btn sm sec" data-eup="' + a.id + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="nach oben">▲</button><button class="btn sm sec" data-edown="' + a.id + '"' + (i === shown.length - 1 ? ' disabled' : '') + ' aria-label="nach unten">▼</button>' +
+      (on ? '<button class="btn sm sec" data-eup="' + a.id + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="nach oben">' + ico('chevU') + '</button><button class="btn sm sec" data-edown="' + a.id + '"' + (i === shown.length - 1 ? ' disabled' : '') + ' aria-label="nach unten">' + ico('chevD') + '</button>' +
         '<button class="btn sm sec" data-ehide="' + a.id + '">Ausblenden</button>'
         : '<button class="btn sm sec" data-eshow="' + a.id + '">+ Anzeigen</button>') +
-      '<button class="btn sm danger" data-edel="' + a.id + '" aria-label="Konto löschen">🗑</button></div></div>';
+      '<button class="btn sm danger" data-edel="' + a.id + '" aria-label="Konto löschen">' + ico('trash') + '</button></div></div>';
   };
-  openSheet('<h3>Konten in der Eingabe</h3><p class="muted small">Reihenfolge mit ▲▼ ändern. „Ausblenden“ entfernt das Konto nur aus der Eingabe. 🗑 löscht das Konto ganz.</p>' +
+  openSheet('<h3>Konten in der Eingabe</h3><p class="muted small">Reihenfolge mit den Pfeilen ändern. „Ausblenden“ entfernt das Konto nur aus der Eingabe. Der Papierkorb löscht das Konto ganz.</p>' +
     '<div class="card list">' + (shown.length ? shown.map(function (a, i) { return row(a, i, true); }).join('') : '<div class="item muted">Kein Konto in der Eingabe.</div>') + '</div>' +
     (hidden.length ? '<h2>Nicht in der Eingabe</h2><div class="card list">' + hidden.map(function (a, i) { return row(a, i, false); }).join('') + '</div>' : '') +
     '<button class="btn" id="eNew">+ Neues Konto anlegen</button><button class="btn sec" id="eNo">Fertig</button>', function (el) {
@@ -2511,7 +2803,7 @@ function deleteAccountFlow(id, after) {
   var txt = '<b>' + esc(a.name) + '</b> wird gelöscht.';
   txt += chk.hasHistory ? '<br><br>Bisherige Buchungen bleiben im Verlauf und in der GuV. Das Konto taucht aber nicht mehr in Listen, Auswahl und Bilanz auf.' : '';
   if (chk.standingOrders.length) txt += '<br><br>Diese Daueraufträge werden mit gelöscht: ' + chk.standingOrders.map(function (so) { return esc(so.name); }).join(', ') + '.';
-  if (chk.balance !== 0) txt += '<br><br>⚠️ Auf dem Konto ist noch <b class="num">' + eur(chk.balance) + '</b>. Dieser Betrag zählt danach nicht mehr zu deinem Vermögen. Buche ihn vorher um, falls er noch da ist.';
+  if (chk.balance !== 0) txt += '<br><br>' + inl('alert') + 'Auf dem Konto ist noch <b class="num">' + eur(chk.balance) + '</b>. Dieser Betrag zählt danach nicht mehr zu deinem Vermögen. Buche ihn vorher um, falls er noch da ist.';
   confirmSheet('Bist du sicher, dieses Konto zu löschen?', txt, 'Konto löschen', true, function () {
     try { F.deleteAccount(S, id, today()); } catch (err) { toast(err.message); return; }
     if (qe.accountId === id) qe.accountId = S.meta.defaultAccountId;
@@ -2561,22 +2853,28 @@ function soSheet(id) {
 function renderMehr() {
   var t = today();
   var h = pageHead('Mehr') + banners() + '<h2>Sync zwischen Geräten</h2><div class="card"><p style="margin-top:0" class="small muted">Export speichern (z. B. in iCloud Drive), auf dem anderen Gerät importieren. Letzter Export: <b style="color:var(--text)">' + (S.meta.lastExport ? shortDate(S.meta.lastExport) : 'noch nie') + '</b></p>' +
-    '<div class="grid2"><button class="btn" data-act="export">💾 Export JSON</button><button class="btn sec" data-act="import">📂 Import JSON</button></div></div>';
+    '<div class="grid2"><button class="btn" data-act="export">' + inl('share') + 'Export JSON</button><button class="btn sec" data-act="import">' + inl('inbox') + 'Import JSON</button></div></div>';
+  var role = dev().role === 'zweit' ? 'zweit' : 'haupt';
+  h += '<h2>Backup-Erinnerung</h2><div class="card">' +
+    '<div class="row"><span>Erinnern nach</span><span class="row" style="gap:8px"><input id="bkDays" type="number" inputmode="numeric" min="1" max="90" value="' + (S.meta.backupDays || 7) + '" style="width:72px;text-align:center"><span>Tagen</span></span></div>' +
+    '<label class="row" style="padding:16px 0 0"><span>Auch nach ' + F.BACKUP_TX_LIMIT + ' neuen Buchungen erinnern</span><input type="checkbox" data-act="bkTx"' + (S.meta.backupTxReminder === false ? '' : ' checked') + ' style="width:22px;height:22px;flex:none"></label>' +
+    '<div style="margin-top:16px" class="small muted">Dieses Gerät</div><div class="chips"><button class="chip' + (role === 'haupt' ? ' on' : '') + '" data-act="role" data-role="haupt">Hauptgerät (iPhone)</button><button class="chip' + (role === 'zweit' ? ' on' : '') + '" data-act="role" data-role="zweit">Zweitgerät (iPad)</button></div>' +
+    '<p class="small muted" style="margin-bottom:0">Das Zweitgerät fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur dann an den Export, wenn du dort selbst etwas geändert hast. Gilt nur für dieses Gerät.</p></div>';
   h += '<h2>Ziele (eins aktiv)</h2><div class="card list">' + S.goals.slice().sort(function (a, b) { return a.order - b.order; }).map(function (g) {
     var st = F.goalStatus(S, g, t), on = S.meta.activeGoalId === g.id;
     var detail = st.unset ? 'Zielbetrag noch nicht festgelegt – tippen zum Eintragen' : st.type === 'schuldenfrei' ? 'Noch ' + eur(st.remaining) : eur(st.current) + ' / ' + eur(st.target);
     if (st.forecast && st.forecast.date) detail += ' · Prognose ' + monthName(st.forecast.date);
-    if (st.requiredRate && !st.reached) detail += ' · nötig ' + eur(st.requiredRate) + '/Monat' + (st.onTrack ? ' ✓' : ' (geplant ' + eur(st.monthlyRate) + ')');
+    if (st.requiredRate && !st.reached) detail += ' · nötig ' + eur(st.requiredRate) + '/Monat' + (st.onTrack ? ' · im Plan' : ' (geplant ' + eur(st.monthlyRate) + ')');
     return '<button class="item" style="width:100%;text-align:left" data-goal="' + g.id + '"><span class="e">' + (st.reached ? ico('checkCircle') : on ? ico('target') : '<span class="num" style="font-size:var(--fs-sub)">' + g.order + '.</span>') + '</span><div class="t"><div>' + esc(g.name) + (on ? '<span class="tag y">aktiv</span>' : '') + '</div>' +
       '<div class="muted small" style="white-space:normal">' + esc(detail) + '</div><div class="bar"><i class="g" style="width:' + Math.min(100, st.progress * 100) + '%"></i></div></div></button>';
   }).join('') + '</div>';
   var next = F.nextGoalSuggestion(S, t), act = F.activeGoal(S);
-  if (act && next && F.goalStatus(S, act, t).reached && next.id !== act.id) h += '<div class="banner b">🎉 Ziel erreicht! Nächster Vorschlag: <b>' + esc(next.name) + '</b><button data-goal-activate="' + next.id + '">Aktivieren</button></div>';
+  if (act && next && F.goalStatus(S, act, t).reached && next.id !== act.id) h += '<div class="banner b">' + bIc('star') + 'Ziel erreicht! Nächster Vorschlag: <b>' + esc(next.name) + '</b><button data-goal-activate="' + next.id + '">Aktivieren</button></div>';
   h += '<h2>Kategorien</h2><div class="card list">' + S.categories.filter(function (c) { return c.kind === 'variabel'; }).map(function (c) {
     return '<button class="item" style="width:100%;text-align:left" data-catedit="' + c.id + '"><span class="e">' + catIcon(c.icon) + '</span><div class="t"><div>' + esc(c.name) + '</div><div class="muted small">' + esc(acc(c.accountId).name) + '</div></div><span class="num">' + eur(c.budget) + '</span></button>';
   }).join('') + '</div><button class="btn sec" data-act="newCat">+ Kategorie</button>';
   var env = F.envelopeCheck(S, U.monthOf(t)).filter(function (e) { return !e.balanced; });
-  env.forEach(function (e) { h += '<div class="banner y" style="margin-top:8px">⚖️ ' + esc(e.name) + ': Budgets ' + eur(e.budgets) + ' ≠ Zufluss ' + eur(e.funding) + '</div>'; });
+  env.forEach(function (e) { h += '<div class="banner y" style="margin-top:8px">' + bIc('scale') + esc(e.name) + ': Budgets ' + eur(e.budgets) + ' ≠ Zufluss ' + eur(e.funding) + '</div>'; });
   h += '<h2>Patch Notes</h2><div class="card small" id="notes">' + changelogHtml() + '</div>';
   h += '<h2>App</h2><div class="card small muted">' + esc(APP_REVISION) + '<br>Zum Homescreen: In Safari auf „Teilen“ → „Zum Home-Bildschirm“. Deine Daten bleiben nur auf diesem Gerät (localStorage).</div>' +
     '<button class="btn danger" data-act="reset">Alle Daten löschen</button>';
@@ -2652,7 +2950,7 @@ document.getElementById('importFile').addEventListener('change', function (e) {
       return go();
     }
     var info = 'Die Datei „' + esc(f.name) + '“ enthält ' + n + ' Buchungen (Export vom ' + (res.state.meta.lastExport ? shortDate(res.state.meta.lastExport) : '?') + ').';
-    var finish = function (msg) { save(); $('#tabs').style.display = ''; qe.accountId = S.meta.defaultAccountId; F.runStandingOrders(S, today()); save(); view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); toast(msg); };
+    var finish = function (msg) { save(); setDev({ lastImportAt: new Date().toISOString() }); importPrompt = false; $('#tabs').style.display = ''; qe.accountId = S.meta.defaultAccountId; F.runStandingOrders(S, today()); save(); view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); toast(msg); };
     if (!S || !S.meta.onboarded) { S = res.state; S.meta.onboarded = true; return finish('Import erfolgreich ✓'); }
     openSheet('<h3>Daten importieren</h3><p class="muted">' + info + '</p>' +
       '<button class="btn" id="mMerge">Zusammenführen (empfohlen)</button><p class="muted small">Neue Einträge beider Geräte bleiben erhalten, bei Änderungen am selben Eintrag gewinnt die neuere, Gelöschtes bleibt gelöscht.</p>' +
@@ -2674,6 +2972,9 @@ document.getElementById('importFile').addEventListener('change', function (e) {
 // ---------------------------------------------------------------- Event-Delegation
 document.getElementById('app').addEventListener('click', function (e) {
   var tr = e.target.closest('tr[data-pos]'); if (tr) return posSheet(tr.dataset.pos);
+  if (Date.now() - swBlock < 400) return; // Klick direkt nach dem Wischen ignorieren
+  var swa = e.target.closest('[data-swa]'); if (swa) return swAction(swa.closest('.sw'), swa.dataset.swa);
+  if (swOpen && e.target.closest('.sw')) return swClose(); // offene Zeile: Tipp schließt nur
   var b = e.target.closest('button'); if (!b) return;
   var d = b.dataset;
   if (d.key) return pressKey(d.key);
@@ -2706,11 +3007,19 @@ document.getElementById('app').addEventListener('click', function (e) {
       F.applyReallocation(S, rp, today()); save(); render(); toast('Daueraufträge angepasst ✓');
     });
   }
+  if (d.vf) {
+    if (d.vf === 'all') { hist.all = !hist.all; return render(); }
+    if (d.vf === 'reset') { hist.q = ''; hist.all = false; hist.accounts = []; hist.categories = []; hist.types = []; return render(); }
+    return filterSheet(d.vf);
+  }
   if (d.month) { hist.month = U.addMonths(hist.month || U.monthOf(today()), +d.month); animNext = true; return render(); }
   if (d.goal) return goalSheet(d.goal);
   if (d.goalActivate) { F.setActiveGoal(S, d.goalActivate); save(); render(); return toast('Aktives Ziel: ' + U.byId(S.goals, d.goalActivate).name); }
   switch (d.act) {
     case 'export': return doExport();
+    case 'snooze': setDev({ snoozedUntil: tomorrow() }); render(); return toast('Erinnerung bis morgen ausgeblendet');
+    case 'noImport': importPrompt = false; return render();
+    case 'role': setDev({ role: d.role }); importPrompt = d.role === 'zweit' ? importPrompt : false; render(); return toast(d.role === 'zweit' ? 'Dieses Gerät ist jetzt Zweitgerät' : 'Dieses Gerät ist jetzt Hauptgerät');
     case 'import': return $('#importFile').click();
     case 'transfer': return transferSheet();
     case 'newSo': return soSheet(null);

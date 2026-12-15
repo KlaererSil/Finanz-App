@@ -14,7 +14,8 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 - Das iPhone ist das Hauptgerät für Eingaben, das iPad dient der Auswertung.
 - Abgleich über **eine** Datei in iCloud Drive: Unter „Mehr“ exportieren, „In Dateien sichern“ wählen und dabei dieselbe Datei überschreiben. Auf dem anderen Gerät importierst du diese Datei.
 - Beim Import werden die Daten zusammengeführt: Neue Einträge kommen dazu, bei Konflikten gewinnt die neuere Änderung, und Gelöschtes bleibt gelöscht.
-- Nach 7 Tagen ohne Export erinnert die App an ein Backup.
+- **Backup-Erinnerung:** Nach 7 Tagen ohne Export erinnert die App (Abstand unter „Mehr“ → „Backup-Erinnerung“ einstellbar). Zusätzlich erinnert sie nach 30 neuen oder geänderten Buchungen seit dem letzten Export, das lässt sich dort abschalten. Die Erinnerung steht in der Eingabe, unter „Mehr“ und in der Übersicht (iPad). „Später“ blendet sie bis morgen aus.
+- **Haupt- und Zweitgerät:** Unter „Mehr“ legst du je Gerät fest, ob es Hauptgerät (iPhone) oder Zweitgerät (iPad) ist. Das Zweitgerät fragt bei jedem Öffnen „Neueste Datei aus iCloud laden?“ und erinnert nur dann an den Export, wenn du dort seit dem letzten Import selbst etwas geändert hast. Die Einstellung gilt nur für das jeweilige Gerät und wandert nicht mit dem Export mit.
 
 ## Konten
 
@@ -36,6 +37,14 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 - Daueraufträge von oder zu dem Konto werden mit gelöscht (die Abfrage nennt sie).
 - Bezahlt das Konto noch Kategorien, geht Löschen erst, wenn sie unter „Mehr“ → Kategorien umgehängt sind.
 - Ist noch Geld darauf, warnt die Abfrage: Der Betrag zählt danach nicht mehr zum Vermögen.
+
+## Verlauf: Suche, Filter, Wischen
+
+- Oben steht die Kennzahl „Ausgaben <Monat>“ (wie in der GuV, ohne erstattbare Ausgaben). Darunter der Vergleich zum Vormonat bis zum gleichen Tag, bei vergangenen Monaten ganzer Monat gegen ganzen Vormonat.
+- **Suche:** ein Feld für Notiz, Kategorie, Konto und Betrag. „12,50“ findet genau diesen Betrag, „>100“ und „<20“ vergleichen. Mehrere Wörter müssen alle passen. Groß-/Kleinschreibung egal, „ae“ findet auch „ä“.
+- **Filter:** Chips für Konto, Kategorie und Art, jeweils mit Mehrfachauswahl (innerhalb eines Filters „oder“, zwischen den Filtern „und“). „Alle Monate“ sucht über den gewählten Monat hinaus. Ist etwas aktiv, zeigt die Kennzahl die Summe und Anzahl der Treffer. Filter bleiben beim Monatswechsel, nicht nach einem Neustart.
+- **Wischen** (wie in iOS Mail): nach links „Löschen“, nach rechts „Bearbeiten“. Kurz wischen zeigt den Button, ganz durchwischen löst direkt aus. Löschen geht ohne Rückfrage und lässt sich 5 Sekunden rückgängig machen. Buchungen aus Daueraufträgen und Erstattungen fragen vorher nach. Auf dem iPad öffnet ein Rechtsklick dasselbe Menü.
+- Wird eine Erstattung gelöscht, ist die zugehörige Forderung wieder offen.
 
 ## Buchungen bearbeiten
 
@@ -78,7 +87,7 @@ Die Daueraufträge in der Bank-App änderst du selbst.
 
 ## Monatsabschluss
 
-Die App erinnert dich am Monatsletzten, fragt am 1. nach und erinnert danach täglich. Die Erinnerung lässt sich pro Monat pausieren. Der Abschluss enthält:
+Oben zeigt die Kennzahl „Abgleich offen: X Konten“, also wie viele Kontostände noch nicht eingetragen sind. Nach dem Speichern steht dort „Abgeschlossen“. Die App erinnert dich am Monatsletzten, fragt am 1. nach und erinnert danach täglich. Die Erinnerung lässt sich pro Monat pausieren. Der Abschluss enthält:
 - GuV, Top-3-Ausgaben, Budgetüberschreitungen und ein Fazit
 - die Umbuchung des Restbudgets (übriges Budget verfällt)
 - den Abgleich der Kontostände, Abweichungen werden als Korrektur gebucht
@@ -88,12 +97,12 @@ Die App erinnert dich am Monatsletzten, fragt am 1. nach und erinnert danach tä
 
 Die Oberfläche folgt den Apple Human Interface Guidelines, auf iPhone und iPad gleich:
 - **Seitenkopf:** Jede Seite beginnt mit einem großen, linksbündigen Titel (34 pt) an derselben Stelle. Monatsseiten (Monat, Verlauf, GuV, Abschluss) zeigen den Monat als Titel, das Jahr etwas kleiner daneben und rechts die Pfeile ‹ ›. Die Eingabe hat bewusst keinen Titel, damit das Tastenfeld daumennah bleibt.
-- **Erster Block:** Zuerst Hinweise (Abschluss, Backup, Verteilung), dann eine Kennzahl-Karte: Übersicht und Konten = Nettovermögen, Monat = Rest-Budget, GuV = Ergebnis, Bilanz = Vermögen.
+- **Erster Block:** Zuerst Hinweise (Abschluss, Backup, Verteilung), dann eine Kennzahl-Karte: Übersicht und Konten = Nettovermögen, Monat = Rest-Budget, GuV = Ergebnis, Bilanz = Vermögen, Verlauf = Ausgaben des Monats, Abschluss = offene Kontoabgleiche. „Mehr“ hat keine Kennzahl.
 - **Schriftskala:** 34 (Titel, Kennzahl) · 22 (Zwischenwerte, Sheet-Titel) · 17 (Text, Buttons) · 15 (Nebentext, Tabellen, Chips) · 13 (Labels, Abschnittsüberschriften) · 11 (Tab-Leiste). Ausnahme: der Betrag in der Eingabe (46).
 - **Abstände:** 8-pt-Raster (4, 8, 16, 24, 32 px).
 - **Formen:** Karten und Sheets 16 px Radius, Buttons und Felder 12 px, Chips und Balken als Kapsel. Karten ohne Schatten, nur hellere Fläche und feine Linie.
 - **Farben:** Blau (#4F8CFF) ist die einzige Akzentfarbe. Grün, Gelb und Rot stehen nur für Bedeutungen (im Plan, knapp, überzogen).
-- **Icons:** Eigene einfarbige Linien-Icons (SVG) in Tab-Leiste, Kategorien und Listen. Kategorien speichern weiterhin ein Emoji, die App zeigt das passende Linien-Icon. Für unbekannte Emoji erscheint das Emoji selbst.
+- **Icons:** Eigene einfarbige Linien-Icons (SVG) überall: Tab-Leiste, Kategorien, Listen, Hinweise, Buttons, Chips und Meldungen. Das Icon in einem Hinweis hat dessen Farbe (gelb, rot, blau). Pfeile „→“ im Text bleiben Text. Kategorien speichern weiterhin ein Emoji, die App zeigt das passende Linien-Icon. Für unbekannte Emoji erscheint das Emoji selbst.
 - **Animationen:** Seiten- und Monatswechsel blenden kurz ein (0,2 s), Sheets gleiten von unten herein, Balken füllen sich, gespeicherte Einträge leuchten kurz grün auf. Ist in iOS „Bewegung reduzieren“ aktiv, ist alles aus.
 
 ## Entwicklung
@@ -103,6 +112,8 @@ Die Oberfläche folgt den Apple Human Interface Guidelines, auf iPhone und iPad 
 | `finanz-core.js` | Kernlogik ohne Abhängigkeiten (Browser + Node) |
 | `finanz-core.test.js` | Tests: `node finanz-core.test.js` |
 | `build/app.template.html` | Oberfläche |
+| `build/e2e*.js` | Oberflächentests im Headless-Chrome (`e2e_neu.js` = Testfälle der Revision 15.12.) |
+| `anforderungen/` | Anforderungen und Testfälle neuer Vorhaben (V-Modell) |
 | `build/build.js` | baut `finanzmanager.html` (Kern + PDF-Leser + Patch Notes) und prüft, dass keine persönlichen Wörter enthalten sind |
 | `CHANGELOG.md` | Patch Notes, eine Revision pro Tag. Erscheint in der App unter „Mehr“. |
 

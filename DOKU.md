@@ -84,6 +84,18 @@ Die App erinnert dich am Monatsletzten, fragt am 1. nach und erinnert danach tä
 - den Abgleich der Kontostände, Abweichungen werden als Korrektur gebucht
 - einen Snapshot für den Vermögensverlauf. Wird er nach dem 1. des Folgemonats erstellt, gilt er als „verspätet“.
 
+## Layout und Gestaltung
+
+Die Oberfläche folgt den Apple Human Interface Guidelines, auf iPhone und iPad gleich:
+- **Seitenkopf:** Jede Seite beginnt mit einem großen, linksbündigen Titel (34 pt) an derselben Stelle. Monatsseiten (Monat, Verlauf, GuV, Abschluss) zeigen den Monat als Titel, das Jahr etwas kleiner daneben und rechts die Pfeile ‹ ›. Die Eingabe hat bewusst keinen Titel, damit das Tastenfeld daumennah bleibt.
+- **Erster Block:** Zuerst Hinweise (Abschluss, Backup, Verteilung), dann eine Kennzahl-Karte: Übersicht und Konten = Nettovermögen, Monat = Rest-Budget, GuV = Ergebnis, Bilanz = Vermögen.
+- **Schriftskala:** 34 (Titel, Kennzahl) · 22 (Zwischenwerte, Sheet-Titel) · 17 (Text, Buttons) · 15 (Nebentext, Tabellen, Chips) · 13 (Labels, Abschnittsüberschriften) · 11 (Tab-Leiste). Ausnahme: der Betrag in der Eingabe (46).
+- **Abstände:** 8-pt-Raster (4, 8, 16, 24, 32 px).
+- **Formen:** Karten und Sheets 16 px Radius, Buttons und Felder 12 px, Chips und Balken als Kapsel. Karten ohne Schatten, nur hellere Fläche und feine Linie.
+- **Farben:** Blau (#4F8CFF) ist die einzige Akzentfarbe. Grün, Gelb und Rot stehen nur für Bedeutungen (im Plan, knapp, überzogen).
+- **Icons:** Eigene einfarbige Linien-Icons (SVG) in Tab-Leiste, Kategorien und Listen. Kategorien speichern weiterhin ein Emoji, die App zeigt das passende Linien-Icon. Für unbekannte Emoji erscheint das Emoji selbst.
+- **Animationen:** Seiten- und Monatswechsel blenden kurz ein (0,2 s), Sheets gleiten von unten herein, Balken füllen sich, gespeicherte Einträge leuchten kurz grün auf. Ist in iOS „Bewegung reduzieren“ aktiv, ist alles aus.
+
 ## Entwicklung
 
 | Datei | Inhalt |

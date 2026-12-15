@@ -403,7 +403,7 @@ nav.tabs button.wide{display:none}
     var errors = validateState(data);
     return errors.length ? { ok: false, errors: errors } : { ok: true, state: data };
   }
-  /* Backup-Erinnerung (Nico, 15.12.2026)
+  /* Backup-Erinnerung (15.12.2026)
      - fällig, wenn der letzte Export länger als meta.backupDays Tage her ist (Standard 7, unter „Mehr“ einstellbar)
      - zusätzlich ab 30 neuen oder geänderten Buchungen seit dem Export (meta.backupTxReminder, Standard an, abschaltbar)
      - „Später“ blendet bis zum Folgetag aus (opt.snoozedUntil, je Gerät)
@@ -442,7 +442,7 @@ nav.tabs button.wide{display:none}
   }
   function exportDue(state, today, opt) { return backupStatus(state, today, opt).due; }
 
-  // ---------------------------------------------------------------- Verlauf: Suche und Filter (Nico, 15.12.2026)
+  // ---------------------------------------------------------------- Verlauf: Suche und Filter (15.12.2026)
   var TX_LABEL = { ausgabe: 'Ausgabe', einnahme: 'Einnahme', umbuchung: 'Umbuchung', erstattung: 'Erstattung', korrektur: 'Korrektur' };
   function normText(s) {
     return String(s == null ? '' : s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss');
@@ -2566,7 +2566,7 @@ function filterSheet(key) {
     var c = el.querySelector('#fClr'); if (c) c.onclick = function () { hist[field] = []; closeSheet(); render(); };
   });
 }
-// Buchung löschen mit „Rückgängig“; Dauerauftrags- und Erstattungsbuchungen erst nach Rückfrage (Nico, 15.12.2026)
+// Buchung löschen mit „Rückgängig“; Dauerauftrags- und Erstattungsbuchungen erst nach Rückfrage (15.12.2026)
 function deleteTx(id, onCancel) {
   var t = U.byId(S.transactions, id); if (!t) return;
   var go = function () {

@@ -4,6 +4,9 @@ Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
 ## Revision 2026-12-15
 
+### Buchungen
+- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).
+
 ### Konten
 - Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.
 - Neu: Konten direkt in der Eingabe verwalten (Stift ✏️ vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.

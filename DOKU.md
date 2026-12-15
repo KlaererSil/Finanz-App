@@ -37,6 +37,15 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 - Bezahlt das Konto noch Kategorien, geht Löschen erst, wenn sie unter „Mehr“ → Kategorien umgehängt sind.
 - Ist noch Geld darauf, warnt die Abfrage: Der Betrag zählt danach nicht mehr zum Vermögen.
 
+## Buchungen bearbeiten
+
+Buchung antippen (unter „Letzte Einträge“ in der Eingabe oder im Verlauf) → Formular „… bearbeiten“ → „Speichern“. Direkt danach lässt sich die Änderung im Hinweis unten rückgängig machen. „Löschen“ sitzt im selben Formular.
+- Änderbar: Betrag, Datum, Konto (bei Umbuchungen Von- und Zielkonto), Kategorie, Notiz und bei Ausgaben „Wird erstattet“. Der Typ (Ausgabe, Einnahme, Umbuchung …) bleibt fest.
+- „Wird erstattet“ an legt eine offene Forderung an, aus entfernt sie. Betrag, Datum und Notiz einer offenen Forderung ziehen mit.
+- Ist die Forderung schon erstattet, sind Betrag und „Wird erstattet“ fest. Bei Erstattungs-Buchungen ist der Betrag fest.
+- Buchungen aus Daueraufträgen: Die Änderung gilt nur für diese eine Buchung, der Dauerauftrag bleibt. Sie wird nicht neu gebucht.
+- Jede Änderung bekommt einen neuen Zeitstempel, damit sie beim Zusammenführen zwischen Geräten gewinnt.
+
 ## Daueraufträge
 
 - Werden beim Öffnen automatisch gebucht. Jede Buchung hat eine feste ID, deshalb wird zwischen den Geräten nichts doppelt gebucht.

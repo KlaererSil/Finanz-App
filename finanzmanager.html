@@ -389,6 +389,50 @@ nav.tabs button.wide{display:none}
     if (t.claimId) state.claims = state.claims.filter(function (c) { return !(c.id === t.claimId && c.status === 'offen'); });
     return true;
   }
+  /* Buchung nachträglich ändern. Der Typ bleibt fest. Erlaubt: amount, date, accountId, toAccountId (Umbuchung),
+     categoryId, note, reimbursable (nur Ausgabe). Bei Erstattungs-Buchungen sind Betrag und Erstattbar-Status fest,
+     weil sie an die abgeschlossene Forderung gebunden sind. Prüft alles vorher; bei Fehler bleibt die Buchung unverändert. */
+  function updateTransaction(state, id, changes) {
+    var t = byId(state.transactions, id); if (!t) throw new Error('Buchung fehlt');
+    var n = clone(t), ch = changes || {};
+    ['amount', 'date', 'accountId', 'toAccountId', 'categoryId', 'note'].forEach(function (k) { if (ch[k] !== undefined) n[k] = ch[k]; });
+    if (t.type === 'erstattung' && ch.amount !== undefined && ch.amount !== t.amount) throw new Error('Betrag einer Erstattung ist fest');
+    if (t.type !== 'umbuchung') n.toAccountId = null;
+    if (t.type === 'umbuchung' || t.type === 'korrektur' || t.type === 'erstattung') n.categoryId = null;
+    n.note = n.note || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(n.date || '')) throw new Error('Datum ungültig');
+    if (!Number.isInteger(n.amount) || (t.type === 'korrektur' ? n.amount === 0 : n.amount <= 0)) throw new Error('Betrag ungültig');
+    if (!byId(state.accounts, n.accountId)) throw new Error('Konto fehlt');
+    if (t.type === 'umbuchung') {
+      if (!byId(state.accounts, n.toAccountId)) throw new Error('Zielkonto fehlt');
+      if (n.toAccountId === n.accountId) throw new Error('Von- und Zielkonto gleich');
+    }
+    if (t.type === 'ausgabe' || t.type === 'einnahme') {
+      var c = byId(state.categories, n.categoryId);
+      if (!c) throw new Error('Kategorie fehlt');
+      if ((c.kind === 'einnahme') !== (t.type === 'einnahme')) throw new Error('Kategorie passt nicht zum Typ');
+    }
+    var claim = t.claimId ? byId(state.claims, t.claimId) : null;
+    var wantReimb = t.type === 'ausgabe' ? (ch.reimbursable === undefined ? !!t.reimbursable : !!ch.reimbursable) : !!t.reimbursable;
+    if (t.type === 'ausgabe' && claim && claim.status !== 'offen') {
+      if (!wantReimb) throw new Error('Forderung ist schon erstattet');
+      if (n.amount !== t.amount) throw new Error('Betrag fest: Forderung ist schon erstattet');
+    }
+    // übernehmen
+    Object.assign(t, { amount: n.amount, date: n.date, accountId: n.accountId, toAccountId: n.toAccountId, categoryId: n.categoryId, note: n.note });
+    if (t.type === 'ausgabe') {
+      t.reimbursable = wantReimb;
+      if (wantReimb && !claim) {
+        var nc = { id: uid('clm'), description: t.note || catName(state, t.categoryId), amount: t.amount, date: t.date, txId: t.id, status: 'offen', settledDate: null, settledAmount: null };
+        state.claims.push(nc); t.claimId = nc.id;
+      } else if (!wantReimb && claim) {
+        state.claims = state.claims.filter(function (x) { return x.id !== claim.id; }); t.claimId = null;
+      } else if (claim && claim.status === 'offen') {
+        claim.amount = t.amount; claim.date = t.date; claim.description = t.note || catName(state, t.categoryId);
+      }
+    }
+    return t;
+  }
   function catName(state, id) { var c = byId(state.categories, id); return c ? c.name : ''; }
 
   // Kontostand setzen → Korrekturbuchung über die Differenz
@@ -1281,7 +1325,7 @@ nav.tabs button.wide{display:none}
     util: { eur: eur, toEuro: toEuro, fmt: fmt, monthOf: monthOf, addMonths: addMonths, monthDiff: monthDiff, daysBetween: daysBetween, todayISO: todayISO, clone: clone, byId: byId },
     createSeed: createSeed, load: load, save: save, validateState: validateState,
     exportJSON: exportJSON, parseImport: parseImport, exportDue: exportDue,
-    addTransaction: addTransaction, quickExpense: quickExpense, transfer: transfer, deleteTransaction: deleteTransaction, setBalance: setBalance,
+    addTransaction: addTransaction, quickExpense: quickExpense, transfer: transfer, deleteTransaction: deleteTransaction, updateTransaction: updateTransaction, setBalance: setBalance,
     accountBalance: accountBalance, depotValue: depotValue, depotPositions: depotPositions, addAccount: addAccount, accountDeleteCheck: accountDeleteCheck, deleteAccount: deleteAccount, entryAccounts: entryAccounts, setEntryAccountShown: setEntryAccountShown, moveEntryAccount: moveEntryAccount, ACCOUNT_TYPES: ACCOUNT_TYPES, positionPL: positionPL,
     monthlyEquivalent: monthlyEquivalent, zeroBased: zeroBased, envelopeCheck: envelopeCheck, dueDates: dueDates,
     runStandingOrders: runStandingOrders, upsertStandingOrder: upsertStandingOrder, deleteStandingOrder: deleteStandingOrder,
@@ -1588,7 +1632,7 @@ function quoteLabel() {
 }
 
 // ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
-var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift ✏️ vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-15\n\n### Buchungen\n- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift ✏️ vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
 var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
 function changelogHtml() {
   var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
@@ -2173,11 +2217,46 @@ function renderVerlauf() {
   if (lastDay) inner += '</div>';
   $('#app').innerHTML = h + inner;
 }
+var TX_LABEL = { ausgabe: 'Ausgabe', einnahme: 'Einnahme', umbuchung: 'Umbuchung', erstattung: 'Erstattung', korrektur: 'Korrektur' };
+function txAccountOptions(sel, filter) { // archiviertes Konto der Buchung bleibt auswählbar
+  return S.accounts.filter(function (a) { return (!a.archived || a.id === sel) && (!filter || filter(a)); })
+    .map(function (a) { return '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('');
+}
 function txSheet(id) {
-  var t = U.byId(S.transactions, id);
-  openSheet('<h3>Buchung</h3><p class="muted">' + shortDate(t.date) + ' · ' + esc(t.type) + ' · ' + eur(Math.abs(t.amount)) + (t.note ? '<br>' + esc(t.note) : '') + '</p>' +
-    '<button class="btn danger" id="tDel">Löschen</button><button class="btn sec" id="tNo">Schließen</button>', function (el) {
+  var t = U.byId(S.transactions, id), claim = t.claimId ? U.byId(S.claims, t.claimId) : null;
+  var settled = t.type === 'ausgabe' && claim && claim.status !== 'offen';
+  var amtLocked = t.type === 'erstattung' || settled;
+  var h = '<h3>' + esc(TX_LABEL[t.type] || 'Buchung') + ' bearbeiten</h3>' +
+    (t.standingOrderId ? '<p class="muted small">Buchung aus einem Dauerauftrag. Änderungen gelten nur für diese eine Buchung, der Dauerauftrag bleibt gleich.</p>' : '') +
+    '<label class="f">Betrag' + (t.type === 'korrektur' ? ' (− für Abzug)' : '') + '</label><input id="tAmt" inputmode="decimal" value="' + (t.type === 'korrektur' && t.amount < 0 ? '-' : '') + centsToInput(Math.abs(t.amount)) + '"' + (amtLocked ? ' disabled' : '') + '>' +
+    (t.type === 'erstattung' ? '<p class="muted small">Der Betrag ist an die erstattete Forderung gebunden.</p>' : settled ? '<p class="muted small">Die Forderung ist schon erstattet, deshalb ist der Betrag fest.</p>' : '') +
+    '<label class="f">Datum</label><input id="tDate" type="date" value="' + t.date + '">' +
+    '<label class="f">' + (t.type === 'umbuchung' ? 'Von Konto' : 'Konto') + '</label><select id="tAcc">' + txAccountOptions(t.accountId) + '</select>' +
+    (t.type === 'umbuchung' ? '<label class="f">Auf Konto</label><select id="tTo">' + txAccountOptions(t.toAccountId) + '</select>' : '') +
+    (t.type === 'ausgabe' || t.type === 'einnahme' ? '<label class="f">Kategorie</label><select id="tCat">' + S.categories.filter(function (c) { return (c.kind === 'einnahme') === (t.type === 'einnahme'); })
+      .map(function (c) { return '<option value="' + c.id + '"' + (c.id === t.categoryId ? ' selected' : '') + '>' + esc(c.icon + ' ' + c.name) + '</option>'; }).join('') + '</select>' : '') +
+    '<label class="f">Notiz</label><input id="tNote" value="' + esc(t.note || '') + '">' +
+    (t.type === 'ausgabe' ? '<label class="row" style="padding:10px 0"><span><input type="checkbox" id="tReimb"' + (t.reimbursable ? ' checked' : '') + (settled ? ' disabled' : '') + ' style="width:22px;height:22px;vertical-align:-5px"> ↩️ Wird erstattet</span></label>' : '') +
+    '<button class="btn" id="tOk">Speichern</button><button class="btn danger" id="tDel">Löschen</button><button class="btn sec" id="tNo">Abbrechen</button>';
+  openSheet(h, function (el) {
     el.querySelector('#tNo').onclick = closeSheet;
+    el.querySelector('#tOk').onclick = function () {
+      var ch = { date: el.querySelector('#tDate').value, accountId: el.querySelector('#tAcc').value, note: el.querySelector('#tNote').value.trim() };
+      if (!amtLocked) {
+        var a = parseAmount(el.querySelector('#tAmt').value.replace(/^−/, '-'));
+        if (isNaN(a) || (t.type === 'korrektur' ? a === 0 : a <= 0)) { toast('Betrag prüfen'); return; }
+        ch.amount = a;
+      }
+      if (el.querySelector('#tTo')) ch.toAccountId = el.querySelector('#tTo').value;
+      if (el.querySelector('#tCat')) ch.categoryId = el.querySelector('#tCat').value;
+      if (el.querySelector('#tReimb')) ch.reimbursable = el.querySelector('#tReimb').checked;
+      var copy = U.clone(t), claimsCopy = U.clone(S.claims);
+      try { F.updateTransaction(S, id, ch); } catch (err) { toast(err.message); return; }
+      save(); closeSheet(); render();
+      toast('Buchung geändert', function () {
+        var cur = U.byId(S.transactions, id); if (cur) Object.assign(cur, copy); S.claims = claimsCopy; save(); render();
+      });
+    };
     el.querySelector('#tDel').onclick = function () {
       var copy = U.clone(t), claim = t.claimId ? U.clone(U.byId(S.claims, t.claimId)) : null;
       F.deleteTransaction(S, id); save(); closeSheet(); render();

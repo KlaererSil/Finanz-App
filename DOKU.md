@@ -26,6 +26,15 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 | depot | Wertpapiere. Der Kontostand ist das Guthaben (Cash). |
 | schulden | Kreditkarte o. Ä., mit Zinssatz für die Tilgungsprognose |
 
+**Konto anlegen:** Reiter „Konten“ → „+ Konto anlegen“ (Name, Art, aktueller Stand).
+
+**Konto löschen:** Konto antippen → „Konto löschen“ → Sicherheitsabfrage „Bist du sicher, dieses Konto zu löschen?“.
+- Hat das Konto Buchungen, Wertpapiere oder Depotverlauf, wird es nur ausgeblendet: Die Buchungen bleiben in Verlauf und GuV, das Konto erscheint nicht mehr in Listen, Auswahl und Bilanz.
+- Ohne Buchungen wird es ganz entfernt.
+- Daueraufträge von oder zu dem Konto werden mit gelöscht (die Abfrage nennt sie).
+- Bezahlt das Konto noch Kategorien, geht Löschen erst, wenn sie unter „Mehr“ → Kategorien umgehängt sind.
+- Ist noch Geld darauf, warnt die Abfrage: Der Betrag zählt danach nicht mehr zum Vermögen.
+
 ## Daueraufträge
 
 - Werden beim Öffnen automatisch gebucht. Jede Buchung hat eine feste ID, deshalb wird zwischen den Geräten nichts doppelt gebucht.

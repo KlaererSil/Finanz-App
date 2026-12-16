@@ -62,6 +62,8 @@ Unter „Monat“ und „Mehr“ (auf dem iPad auch in der Bilanz) stehen die of
 - **Schuld:** Geld, das du jemandem schuldest. Felder: An wen / wofür, Betrag, Datum, Zahlkonto, Ausgabe-Kategorie (Standard „Sonstiges“), Notiz.
 - **Buchhaltung (periodengerecht):** Die Forderung zählt im Monat ihres Datums als Einnahme in der GuV und sofort im Vermögen. Der Geldeingang („Eingegangen“) ist neutral und erhöht nur den Kontostand. Eine Schuld zählt spiegelbildlich als Ausgabe und als Verbindlichkeit „Schulden an Personen“; das Bezahlen ist neutral.
 - Schulden an Personen zählen nicht gegen ein Budget, nicht zum Tilgungsplan der Kreditkarte und nicht zum Notgroschen-Durchschnitt.
+- Beim Anlegen wählst du den Status: „Nur vermerken (offen)“ oder „Schon erhalten“ bzw. „Schon bezahlt“. Dann wird sofort ausgeglichen (Kontostand ändert sich, nichts bleibt offen).
+- Die Schnelleingabe bucht immer eine Ausgabe. Geld, das du erst bekommst, gehört nicht dorthin, sondern unter „+ Forderung“ (Kategorie z. B. „Erstattungen“).
 - Kommt mehr oder weniger als erwartet, bucht die App die Differenz als Einnahme bzw. Ausgabe.
 - Offene Einträge lassen sich antippen und ändern (alle Felder) oder löschen. Im Verlauf erscheinen sie als „Forderung“ bzw. „Schuld“, das Bezahlen als „Zahlung“. Nach dem Eingang bzw. Bezahlen muss erst diese Buchung gelöscht werden, bevor sich die Forderung ändern lässt.
 - Forderungen aus „Wird erstattet“ bei einer Ausgabe bleiben wie bisher: Ausgabe und Erstattung sind beide neutral.

@@ -26,6 +26,7 @@ Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
 ### Forderungen und Schulden
 - Neu: Forderungen ohne vorherige Ausgabe selbst anlegen (z. B. Rückzahlung einer Versicherung oder Geld von Freunden). Sie zählen im Monat des Anlegens als Einnahme und sofort im Vermögen; der Geldeingang ist neutral.
+- Beim Anlegen wählbar: „Nur vermerken (offen)“ oder „Schon erhalten“ bzw. „Schon bezahlt“.
 - Neu: Schulden an Personen erfassen. Sie zählen als Ausgabe (ohne Budget) und als Verbindlichkeit; das Bezahlen ist neutral.
 - Offene Einträge unter „Monat“, „Mehr“ und in der Bilanz, antippen zum Ändern oder Löschen. Die Übersicht zeigt offene Forderungen und Schulden.
 

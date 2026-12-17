@@ -78,6 +78,8 @@ Unter „Monat“ und „Mehr“ (auf dem iPad auch in der Bilanz) stehen die of
 
 Reihenfolge: Schuldenfrei → Notgroschen (3 × Ø echte Monatsausgaben der letzten 3 Monate, ohne Sparen und Tilgung) → Rücklagen → Wohnung (Eigenkapital, alle Depots).
 
+**Schuldenfrei:** Die Prognose rechnet Monat für Monat: Zins auf die Kreditkarte, Tilgungs-Dauerauftrag, danach geht das freie Geld des Monats (Netto minus alle Daueraufträge) in den Dispo. Ist ein Monat überplant, wächst der Dispo. Unter „Mehr“ › Ziele sind **Startschulden** (Basis für den Fortschritt, leer = heutige Schulden) und ein **Zieldatum** (Monat) änderbar. Mit Zieldatum zeigt die App die nötige Tilgung pro Monat (Restschuld durch verbleibende Monate, ohne Zinsen) und ob die Prognose rechtzeitig ist.
+
 Umverteilung, die die App vorschlägt und die du bestätigst:
 1. **Tilgung beendet:** Budget-Konten gehen zurück auf ihre Budgets, der Rest fließt in den Notgroschen.
 2. **Notgroschen erreicht:** Seine Rate wird auf Rücklagen und Wohnung verteilt, nach der benötigten Rate aus Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.

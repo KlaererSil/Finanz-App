@@ -2,6 +2,14 @@
 
 Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
+## Revision 2026-12-17
+
+### Ziele
+- Neu: Beim Ziel „Schuldenfrei“ sind Startschulden und ein Zieldatum änderbar. Mit Zieldatum zeigt die App die nötige Tilgung pro Monat und ob du im Plan bist.
+
+### Eingabe
+- Fehler behoben: Beträge mit Tausenderpunkt ohne Komma („1.700“) wurden als 1,70 € gelesen, jetzt als 1.700 €.
+
 ## Revision 2026-12-15
 
 ### Layout

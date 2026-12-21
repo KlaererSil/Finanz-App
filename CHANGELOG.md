@@ -2,6 +2,19 @@
 
 Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
+## Revision 2026-12-21
+
+### Eingabe
+- Neu: Einnahmen erfassen. Oben in der Eingabe schaltest du zwischen „Ausgabe“ und „Einnahme“ um. Bei „Einnahme“ erscheinen die Einnahme-Kategorien (Gehalt, Erstattungen, Sonstige Einnahmen und eigene), der Betrag wird grün mit „+“ angezeigt. Die Buchung erhöht den Kontostand und zählt in der GuV als Einnahme.
+- Neu: Eigene Einnahme-Kategorien (z. B. „Übungsleiter“) direkt in der Eingabe über „Neue Kategorie“ oder unter „Mehr“ → „Einnahme-Kategorien“ anlegen, ohne Budget.
+- Nach dem Speichern springt die Eingabe wieder auf „Ausgabe“.
+
+## Revision 2026-12-18
+
+### Eingabe
+- Neu: Statt der Konten-Leiste zum Schieben gibt es ein Feld „Konto“ mit dem zuletzt genutzten Konto und seinem Rest. Ein Tipp öffnet von unten eine Liste aller Konten der Eingabe, gruppiert nach Girokonto, Budgetkonten, Sparen, Depot und Kredit, mit Rest im Budget bzw. Kontostand. „Konten bearbeiten“ sitzt unten in dieser Liste.
+- Die Eingabe startet mit dem Konto, auf das du zuletzt gebucht hast (pro Gerät gemerkt).
+
 ## Revision 2026-12-17
 
 ### Ziele

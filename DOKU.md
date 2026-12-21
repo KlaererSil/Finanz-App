@@ -29,7 +29,11 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 
 **Konto anlegen:** Reiter „Konten“ → „+ Konto anlegen“ (Name, Art, aktueller Stand).
 
-**Konten in der Eingabe:** Der Stift ✏️ vor der Konten-Leiste in der Eingabe öffnet „Konten in der Eingabe“. Dort legst du Konten an, änderst die Reihenfolge mit ▲▼, blendest Konten nur aus der Eingabe aus („Ausblenden“ / „+ Anzeigen“) oder löschst sie ganz (🗑, mit Sicherheitsabfrage). Neue Konten erscheinen sofort in der Eingabe. Ohne eigene Auswahl zeigt die Eingabe Giro-, Budget- und Schuldenkonten.
+**Konto wählen:** In der Eingabe steht unter dem Betrag das Feld „Konto“ mit dem zuletzt genutzten Konto (pro Gerät gemerkt, sonst das Standardkonto). Ein Tipp öffnet eine Liste aller Konten der Eingabe, gruppiert nach Art, mit Rest im Budget (Budgetkonten) bzw. Kontostand.
+
+**Konten in der Eingabe:** „Konten bearbeiten“ unten in der Konto-Liste öffnet „Konten in der Eingabe“. Dort legst du Konten an, änderst die Reihenfolge mit ▲▼, blendest Konten nur aus der Eingabe aus („Ausblenden“ / „+ Anzeigen“) oder löschst sie ganz (🗑, mit Sicherheitsabfrage). Neue Konten erscheinen sofort in der Eingabe. Ohne eigene Auswahl zeigt die Eingabe Giro-, Budget- und Schuldenkonten.
+
+**Einnahmen eingeben:** Oben in der Eingabe von „Ausgabe“ auf „Einnahme“ umschalten, Betrag tippen, Konto wählen, Kategorie antippen. Die Buchung (Typ „einnahme“) erhöht den Kontostand und zählt in der GuV als Einnahme. Eigene Einnahme-Kategorien ohne Budget legst du über die Kachel „Neue Kategorie“ oder unter „Mehr“ → „Einnahme-Kategorien“ an. Nach dem Speichern springt die Eingabe zurück auf „Ausgabe“.
 
 **Konto löschen:** Konto antippen → „Konto löschen“ → Sicherheitsabfrage „Bist du sicher, dieses Konto zu löschen?“.
 - Hat das Konto Buchungen, Wertpapiere oder Depotverlauf, wird es nur ausgeblendet: Die Buchungen bleiben in Verlauf und GuV, das Konto erscheint nicht mehr in Listen, Auswahl und Bilanz.
@@ -63,7 +67,7 @@ Unter „Monat“ und „Mehr“ (auf dem iPad auch in der Bilanz) stehen die of
 - **Buchhaltung (periodengerecht):** Die Forderung zählt im Monat ihres Datums als Einnahme in der GuV und sofort im Vermögen. Der Geldeingang („Eingegangen“) ist neutral und erhöht nur den Kontostand. Eine Schuld zählt spiegelbildlich als Ausgabe und als Verbindlichkeit „Schulden an Personen“; das Bezahlen ist neutral.
 - Schulden an Personen zählen nicht gegen ein Budget, nicht zum Tilgungsplan der Kreditkarte und nicht zum Notgroschen-Durchschnitt.
 - Beim Anlegen wählst du den Status: „Nur vermerken (offen)“ oder „Schon erhalten“ bzw. „Schon bezahlt“. Dann wird sofort ausgeglichen (Kontostand ändert sich, nichts bleibt offen).
-- Die Schnelleingabe bucht immer eine Ausgabe. Geld, das du erst bekommst, gehört nicht dorthin, sondern unter „+ Forderung“ (Kategorie z. B. „Erstattungen“).
+- Geld, das schon auf dem Konto ist, buchst du in der Eingabe als „Einnahme“. Geld, das du erst noch bekommst, gehört unter „+ Forderung“ (Kategorie z. B. „Erstattungen“).
 - Kommt mehr oder weniger als erwartet, bucht die App die Differenz als Einnahme bzw. Ausgabe.
 - Offene Einträge lassen sich antippen und ändern (alle Felder) oder löschen. Im Verlauf erscheinen sie als „Forderung“ bzw. „Schuld“, das Bezahlen als „Zahlung“. Nach dem Eingang bzw. Bezahlen muss erst diese Buchung gelöscht werden, bevor sich die Forderung ändern lässt.
 - Forderungen aus „Wird erstattet“ bei einer Ausgabe bleiben wie bisher: Ausgabe und Erstattung sind beide neutral.

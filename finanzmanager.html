@@ -79,8 +79,26 @@ nav.tabs button.on{color:var(--accent)}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;background:var(--card2);border:1px solid var(--line);border-radius:var(--r-pill);padding:8px 16px;font-size:var(--fs-sub);white-space:nowrap;min-height:40px;transition:background .2s,opacity .2s}
+.accsel{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin:4px 0;padding:8px 16px;background:var(--card2);border:1px solid var(--line);border-radius:var(--r-ctl);text-align:left}
+.accsel .ai{color:var(--accent);display:flex}
+.accsel .t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.accsel .t small{font-size:var(--fs-cap);color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.accsel .t b{font-size:var(--fs-body);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.accsel .v{font-size:var(--fs-sub);color:var(--muted);white-space:nowrap}
+.accsel .chev{color:var(--muted);display:flex}.accsel .chev .ic{width:18px;height:18px}
+.grp{font-size:var(--fs-foot);color:var(--muted);font-weight:600;margin:16px 0 8px;text-transform:uppercase;letter-spacing:.04em}
+.card.pick{padding:0 16px}
+.pick .item{width:100%;text-align:left;padding:8px 0;min-height:56px}
+.pick .ck{color:var(--accent);display:flex;width:24px;justify-content:center}
+.pick .item.sel .t>div:first-child{font-weight:600}
 .chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .chip.flag.on{background:var(--yellow);border-color:var(--yellow);color:#1f1300}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:0 0 8px;background:var(--card2);border:1px solid var(--line);border-radius:var(--r-ctl)}
+.seg button{min-height:36px;border-radius:calc(var(--r-ctl) - 4px);font-size:var(--fs-sub);font-weight:600;color:var(--muted);transition:background .2s,color .2s}
+.seg button.on{background:var(--card);color:var(--text)}
+.seg button.on.in{background:var(--green);color:#04210f}
+.amount.in{color:var(--green)}
+.cat.add{border-style:dashed;color:var(--muted)}
 .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
 .keypad button{background:var(--card2);border-radius:var(--r-ctl);height:48px;font-size:var(--fs-2);font-weight:500}
 .keypad button:active{background:#33405a}
@@ -545,6 +563,15 @@ nav.tabs button.wide{display:none}
       type: 'ausgabe', amount: input.amount, date: input.date || today || todayISO(),
       accountId: input.accountId || state.meta.defaultAccountId, categoryId: input.categoryId,
       note: input.note, reimbursable: input.reimbursable
+    });
+  }
+  // Einnahme aus der Schnelleingabe (z. B. Rechnung bezahlt bekommen): nur Kategorien der Art „einnahme“
+  function quickIncome(state, input, today) {
+    var c = byId(state.categories, input.categoryId);
+    if (!c || c.kind !== 'einnahme') throw new Error('Einnahme-Kategorie fehlt');
+    return addTransaction(state, {
+      type: 'einnahme', amount: input.amount, date: input.date || today || todayISO(),
+      accountId: input.accountId || state.meta.defaultAccountId, categoryId: input.categoryId, note: input.note
     });
   }
   function transfer(state, fromId, toId, amount, date, note) {
@@ -1584,7 +1611,7 @@ nav.tabs button.wide{display:none}
     createSeed: createSeed, load: load, save: save, validateState: validateState,
     exportJSON: exportJSON, parseImport: parseImport, exportDue: exportDue, backupStatus: backupStatus, BACKUP_TX_LIMIT: BACKUP_TX_LIMIT,
     filterTransactions: filterTransactions, parseSearch: parseSearch, sumTransactions: sumTransactions, spendingComparison: spendingComparison, expensesUpTo: expensesUpTo, TX_LABEL: TX_LABEL,
-    addTransaction: addTransaction, quickExpense: quickExpense, transfer: transfer, deleteTransaction: deleteTransaction, updateTransaction: updateTransaction, setBalance: setBalance,
+    addTransaction: addTransaction, quickExpense: quickExpense, quickIncome: quickIncome, transfer: transfer, deleteTransaction: deleteTransaction, updateTransaction: updateTransaction, setBalance: setBalance,
     accountBalance: accountBalance, depotValue: depotValue, depotPositions: depotPositions, addAccount: addAccount, accountDeleteCheck: accountDeleteCheck, deleteAccount: deleteAccount, entryAccounts: entryAccounts, setEntryAccountShown: setEntryAccountShown, moveEntryAccount: moveEntryAccount, ACCOUNT_TYPES: ACCOUNT_TYPES, positionPL: positionPL,
     monthlyEquivalent: monthlyEquivalent, zeroBased: zeroBased, envelopeCheck: envelopeCheck, dueDates: dueDates,
     runStandingOrders: runStandingOrders, upsertStandingOrder: upsertStandingOrder, deleteStandingOrder: deleteStandingOrder,
@@ -1732,7 +1759,7 @@ nav.tabs button.wide{display:none}
 (function () {
 'use strict';
 var F = window.FinanzCore, U = F.util;
-var S, view = 'eingabe', qe = { amount: '', accountId: null, note: '', date: null, reimb: false };
+var S, view = 'eingabe', qe = { amount: '', accountId: null, note: '', date: null, reimb: false, kind: 'ausgabe' };
 var hist = { month: null, q: '', all: false, accounts: [], categories: [], types: [] }; // Verlauf: Monat + Suche/Filter (nicht gespeichert)
 // Geräte-Einstellungen (nur auf diesem Gerät, nicht im Export): Rolle Haupt-/Zweitgerät, letzter Import, „Später“ der Backup-Erinnerung
 var DEV_KEY = 'finanzmanager.device';
@@ -1807,7 +1834,7 @@ function init() {
   if (!S.meta.onboarded) { renderOnboarding(); return; }
   var booked = F.runStandingOrders(S, today());
   save();
-  qe.accountId = S.meta.defaultAccountId;
+  qe.accountId = startAccount();
   view = WIDE.matches ? 'dashboard' : 'eingabe';
   render();
   refreshQuotes();
@@ -1858,7 +1885,7 @@ function renderBalanceStep() {
     var g = U.byId(S.goals, 'goal_debt'); if (g) g.startDebt = F.totalDebt(S, today());
     S.meta.onboarded = true; save();
     $('#tabs').style.display = '';
-    qe.accountId = S.meta.defaultAccountId; view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); window.scrollTo(0, 0);
+    qe.accountId = startAccount(); view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); window.scrollTo(0, 0);
     toast('Eingerichtet ✓');
   };
 }
@@ -1901,7 +1928,7 @@ function quoteLabel() {
 }
 
 // ---------------------------------------------------------------- Patch Notes (aus CHANGELOG.md, beim Bauen eingesetzt)
-var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-17\n\n### Ziele\n- Neu: Beim Ziel „Schuldenfrei“ sind Startschulden und ein Zieldatum änderbar. Mit Zieldatum zeigt die App die nötige Tilgung pro Monat und ob du im Plan bist.\n\n### Eingabe\n- Fehler behoben: Beträge mit Tausenderpunkt ohne Komma („1.700“) wurden als 1,70 € gelesen, jetzt als 1.700 €.\n\n## Revision 2026-12-15\n\n### Layout\n- Einheitliches Layout nach Apple-Vorbild: Jede Seite hat einen großen, linksbündigen Titel an derselben Stelle. Monatsseiten zeigen rechts daneben die Pfeile ‹ ›, auch der Tab „Monat“ lässt sich jetzt durch die Monate blättern. Der Abschluss wählt den Monat ebenfalls per Pfeil.\n- Unter dem Titel folgen immer zuerst die Hinweise, dann eine Kennzahl-Karte (z. B. Rest-Budget im Monat, Ergebnis in der GuV).\n- Feste Schriftgrößen und Abstände im 8-pt-Raster, einheitliche Ecken, Karten ohne Schatten.\n- Neue Linien-Icons überall statt Emoji: Tab-Leiste, Kategorien, Listen, Hinweise, Buttons und Meldungen. Die Notiz hat ein eigenes Notizzettel-Icon. Beim Bearbeiten einer Kategorie wählst du das Symbol aus einer Icon-Auswahl.\n- Dezente Animationen beim Seitenwechsel, für Sheets, Balken und gespeicherte Einträge. Aus, wenn in iOS „Bewegung reduzieren“ aktiv ist.\n\n### Verlauf\n- Neu: Kennzahl „Ausgaben“ des Monats mit Vergleich zum Vormonat bis zum gleichen Tag.\n- Neu: Suche nach Notiz, Kategorie, Konto oder Betrag („12,50“, „>100“, „\u003c20“) und Filter für Konto, Kategorie und Art mit Mehrfachauswahl, wahlweise über alle Monate. Die Kennzahl zeigt dann die Summe der Treffer.\n- Neu: Wischgesten wie in iOS Mail. Nach links löschen (mit Rückgängig), nach rechts bearbeiten. Buchungen aus Daueraufträgen und Erstattungen fragen vor dem Löschen nach. Auf dem iPad per Rechtsklick.\n- Fehler behoben: Wird eine Erstattung gelöscht, ist die Forderung wieder offen (vorher fehlte der Betrag im Vermögen).\n\n### Abschluss\n- Neu: Kennzahl „Abgleich offen: X Konten“, nach dem Speichern „Abgeschlossen“.\n\n### Backup\n- Erinnerungsabstand unter „Mehr“ einstellbar (Standard 7 Tage). Zusätzlich Erinnerung nach 30 neuen Buchungen seit dem letzten Export, abschaltbar. Neu: „Später“ blendet die Erinnerung bis morgen aus. Auf dem iPad steht sie auch in der Übersicht.\n- Neu: Gerät als Haupt- oder Zweitgerät festlegen. Das Zweitgerät (iPad) fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur an den Export, wenn dort etwas geändert wurde.\n\n### Forderungen und Schulden\n- Neu: Forderungen ohne vorherige Ausgabe selbst anlegen (z. B. Rückzahlung einer Versicherung oder Geld von Freunden). Sie zählen im Monat des Anlegens als Einnahme und sofort im Vermögen; der Geldeingang ist neutral.\n- Beim Anlegen wählbar: „Nur vermerken (offen)“ oder „Schon erhalten“ bzw. „Schon bezahlt“.\n- Neu: Schulden an Personen erfassen. Sie zählen als Ausgabe (ohne Budget) und als Verbindlichkeit; das Bezahlen ist neutral.\n- Offene Einträge unter „Monat“, „Mehr“ und in der Bilanz, antippen zum Ändern oder Löschen. Die Übersicht zeigt offene Forderungen und Schulden.\n\n### Buchungen\n- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).\n- Fehler behoben: Auf dem iPhone sprang die Tab-Leiste in Ansichten mit wenig Inhalt (z. B. Verlauf) nach oben.\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
+var CHANGELOG = "# Patch Notes\n\nAlle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.\n\n## Revision 2026-12-21\n\n### Eingabe\n- Neu: Einnahmen erfassen. Oben in der Eingabe schaltest du zwischen „Ausgabe“ und „Einnahme“ um. Bei „Einnahme“ erscheinen die Einnahme-Kategorien (Gehalt, Erstattungen, Sonstige Einnahmen und eigene), der Betrag wird grün mit „+“ angezeigt. Die Buchung erhöht den Kontostand und zählt in der GuV als Einnahme.\n- Neu: Eigene Einnahme-Kategorien (z. B. „Übungsleiter“) direkt in der Eingabe über „Neue Kategorie“ oder unter „Mehr“ → „Einnahme-Kategorien“ anlegen, ohne Budget.\n- Nach dem Speichern springt die Eingabe wieder auf „Ausgabe“.\n\n## Revision 2026-12-18\n\n### Eingabe\n- Neu: Statt der Konten-Leiste zum Schieben gibt es ein Feld „Konto“ mit dem zuletzt genutzten Konto und seinem Rest. Ein Tipp öffnet von unten eine Liste aller Konten der Eingabe, gruppiert nach Girokonto, Budgetkonten, Sparen, Depot und Kredit, mit Rest im Budget bzw. Kontostand. „Konten bearbeiten“ sitzt unten in dieser Liste.\n- Die Eingabe startet mit dem Konto, auf das du zuletzt gebucht hast (pro Gerät gemerkt).\n\n## Revision 2026-12-17\n\n### Ziele\n- Neu: Beim Ziel „Schuldenfrei“ sind Startschulden und ein Zieldatum änderbar. Mit Zieldatum zeigt die App die nötige Tilgung pro Monat und ob du im Plan bist.\n\n### Eingabe\n- Fehler behoben: Beträge mit Tausenderpunkt ohne Komma („1.700“) wurden als 1,70 € gelesen, jetzt als 1.700 €.\n\n## Revision 2026-12-15\n\n### Layout\n- Einheitliches Layout nach Apple-Vorbild: Jede Seite hat einen großen, linksbündigen Titel an derselben Stelle. Monatsseiten zeigen rechts daneben die Pfeile ‹ ›, auch der Tab „Monat“ lässt sich jetzt durch die Monate blättern. Der Abschluss wählt den Monat ebenfalls per Pfeil.\n- Unter dem Titel folgen immer zuerst die Hinweise, dann eine Kennzahl-Karte (z. B. Rest-Budget im Monat, Ergebnis in der GuV).\n- Feste Schriftgrößen und Abstände im 8-pt-Raster, einheitliche Ecken, Karten ohne Schatten.\n- Neue Linien-Icons überall statt Emoji: Tab-Leiste, Kategorien, Listen, Hinweise, Buttons und Meldungen. Die Notiz hat ein eigenes Notizzettel-Icon. Beim Bearbeiten einer Kategorie wählst du das Symbol aus einer Icon-Auswahl.\n- Dezente Animationen beim Seitenwechsel, für Sheets, Balken und gespeicherte Einträge. Aus, wenn in iOS „Bewegung reduzieren“ aktiv ist.\n\n### Verlauf\n- Neu: Kennzahl „Ausgaben“ des Monats mit Vergleich zum Vormonat bis zum gleichen Tag.\n- Neu: Suche nach Notiz, Kategorie, Konto oder Betrag („12,50“, „>100“, „\u003c20“) und Filter für Konto, Kategorie und Art mit Mehrfachauswahl, wahlweise über alle Monate. Die Kennzahl zeigt dann die Summe der Treffer.\n- Neu: Wischgesten wie in iOS Mail. Nach links löschen (mit Rückgängig), nach rechts bearbeiten. Buchungen aus Daueraufträgen und Erstattungen fragen vor dem Löschen nach. Auf dem iPad per Rechtsklick.\n- Fehler behoben: Wird eine Erstattung gelöscht, ist die Forderung wieder offen (vorher fehlte der Betrag im Vermögen).\n\n### Abschluss\n- Neu: Kennzahl „Abgleich offen: X Konten“, nach dem Speichern „Abgeschlossen“.\n\n### Backup\n- Erinnerungsabstand unter „Mehr“ einstellbar (Standard 7 Tage). Zusätzlich Erinnerung nach 30 neuen Buchungen seit dem letzten Export, abschaltbar. Neu: „Später“ blendet die Erinnerung bis morgen aus. Auf dem iPad steht sie auch in der Übersicht.\n- Neu: Gerät als Haupt- oder Zweitgerät festlegen. Das Zweitgerät (iPad) fragt bei jedem Öffnen nach der neuesten Datei aus iCloud und erinnert nur an den Export, wenn dort etwas geändert wurde.\n\n### Forderungen und Schulden\n- Neu: Forderungen ohne vorherige Ausgabe selbst anlegen (z. B. Rückzahlung einer Versicherung oder Geld von Freunden). Sie zählen im Monat des Anlegens als Einnahme und sofort im Vermögen; der Geldeingang ist neutral.\n- Beim Anlegen wählbar: „Nur vermerken (offen)“ oder „Schon erhalten“ bzw. „Schon bezahlt“.\n- Neu: Schulden an Personen erfassen. Sie zählen als Ausgabe (ohne Budget) und als Verbindlichkeit; das Bezahlen ist neutral.\n- Offene Einträge unter „Monat“, „Mehr“ und in der Bilanz, antippen zum Ändern oder Löschen. Die Übersicht zeigt offene Forderungen und Schulden.\n\n### Buchungen\n- Neu: Buchungen nachträglich bearbeiten. Buchung antippen → Betrag, Datum, Konto, Kategorie, Notiz und „Wird erstattet“ ändern. Mit „Rückgängig“ direkt danach. Gilt auch für Buchungen aus Daueraufträgen (nur die eine Buchung).\n- Fehler behoben: Auf dem iPhone sprang die Tab-Leiste in Ansichten mit wenig Inhalt (z. B. Verlauf) nach oben.\n\n### Konten\n- Neu: Konten löschen. Konto antippen → „Konto löschen“, mit Sicherheitsabfrage. Konten mit Buchungen werden ausgeblendet, der Verlauf bleibt. Daueraufträge des Kontos werden mit gelöscht.\n- Neu: Konten direkt in der Eingabe verwalten (Stift vor der Konten-Leiste): anlegen, ordnen, aus der Eingabe ausblenden oder ganz löschen. Neue Konten erscheinen sofort in der Eingabe, auch Spar- und Depotkonten.\n\n## Revision 2026-12-14\n\n### Depot\n- Fehler behoben: Selbst eingetragene Kurs-Kürzel werden jetzt immer gespeichert, auch wenn die Prüfung bei Yahoo gerade scheitert. Die Währung holt die App beim nächsten Kursabruf nach.\n\n## Revision 2026-12-13\n\n### Depot\n- Live-Kurse: Beim Öffnen holt die App einmal die aktuellen Kurse (Wertpapiere über Yahoo Finance, Krypto über Coinbase). Nach außen gehen nur die Kürzel, nie Stückzahlen oder Beträge.\n- Fällt die Abfrage aus, bleibt der letzte Kurs mit seinem Datum stehen.\n- Neu: „Kurs-Kürzel“ schlägt je ISIN ein Kürzel vor (Xetra bzw. Euro-Börse bevorzugt). Kurse in Fremdwährung werden mit dem Tageswechselkurs umgerechnet.\n- Neu: „Sparplan“ je Depot. Am Ausführungstag rechnet die App die neuen Stück (Betrag ÷ Kurs, geschätzt). Der PDF-/CSV-Abgleich übernimmt die exakten Werte.\n- Krypto-Positionen aus der Vermögensübersicht werden als Krypto erkannt.\n- Gewinn/Verlust je Position und Depot aus den Einstandskursen.\n- Neu: Diagramm „Depotverlauf“ in der Bilanz (Wert und Einstand je Tag, pro Depot oder alle zusammen). Aufgezeichnet wird einmal täglich nach den Live-Kursen.\n\n### Ziele und Daueraufträge\n- Tilgungs-Daueraufträge enden automatisch, sobald die Schuld bezahlt ist. Die letzte Rate ist genau die Restschuld.\n- Nach der Tilgung schlägt die App eine Umverteilung vor: Budget-Konten zurück auf ihre Budgets, Rest in den Notgroschen.\n- Ist der Notgroschen erreicht, verteilt die App dessen Rate auf Rücklagen und Wohnung, nach Zielbetrag und Zieljahr. Ohne Ziele gehen zuerst die Rücklagen vor.\n\n### Monatsabschluss\n- Neu: Kontostände abgleichen. Abweichungen zur Bank werden als Korrektur gebucht.\n\n### Früher am selben Tag\n- iPhone-Version auf GitHub Pages, Ersteinrichtung.\n- iPad-Ansichten: Übersicht, GuV, Bilanz, Depot, Monatsabschluss.\n- Depot-Import aus Transaktions-CSV und Vermögensübersicht (PDF), Abgleich per Tipp.\n- Sync zwischen Geräten per Export/Import mit Zusammenführen.\n- Erinnerung zum Monatsabschluss, Restbudget-Umbuchung.\n- Dark Mode mit mehr Kontrast, letzte 10 Einträge unter der Eingabe, Konten anlegen, Positionen je Depot, App-Icon.\n- Patch Notes in der App unter „Mehr“.\n\n## Revision 2026-12-12\n\n- Kernlogik (Konten, Buchungen, Daueraufträge, Budgets, Ziele) mit automatischen Tests.\n- Flussdiagramm der Geldflüsse.\n";
 var APP_REVISION = (/^## (.+)$/m.exec(CHANGELOG) || [, 'Revision unbekannt'])[1];
 function changelogHtml() {
   var out = '', open = false, blocks = CHANGELOG.split(/\n(?=## )/).filter(function (b) { return /^## /.test(b); }).slice(0, 3);
@@ -1976,6 +2003,8 @@ var ICONS = {
   xmark: '<path d="M6 6l12 12M18 6 6 18"/>',
   cloud: '<path d="M7 18.5a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4-.9 4 4 0 0 1-.8 9.9z"/><path d="M12 11v5M9.5 13.5 12 16l2.5-2.5"/>',
   filter: '<path d="M4 5.5h16l-6.2 7.3v5.7l-3.6 2v-7.7z"/>',
+  wallet: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6H18v3"/><rect x="4" y="9" width="16" height="10" rx="2"/><circle cx="16" cy="14" r="1.2" class="f"/>',
+  card: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/>',
   coins: '<ellipse cx="9" cy="7" rx="5.5" ry="2.5"/><path d="M3.5 7v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5V7"/><path d="M9.5 16.2c.9.2 1.9.3 3 .3 3 0 5.5-1.1 5.5-2.5v-4M3.5 11v4c0 1.4 2.5 2.5 5.5 2.5"/>'
 };
 function ico(name) { return ICONS[name] ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[name] + '</svg>' : ''; }
@@ -2494,23 +2523,26 @@ function renderEingabe() {
   var amt = qe.amount ? qe.amount : '0';
   var display = amt.replace(/^(\d+)/, function (m) { return Number(m).toLocaleString('de-DE'); });
   var accounts = F.entryAccounts(S);
-  var cats = gv.categories.filter(function (c) { return c.kind === 'variabel'; });
+  var inc = qe.kind === 'einnahme';
+  var cats = inc ? S.categories.filter(function (c) { return c.kind === 'einnahme'; }) : gv.categories.filter(function (c) { return c.kind === 'variabel'; });
   $('#app').innerHTML = closingBanner() + importBanner() + (bk().due ? '<div class="qe-top qe-bk"><span>' + inl('share') + 'Backup fällig</span><span><button class="chip" data-act="snooze">Später</button><button class="chip" data-act="export">Export</button></span></div>' : '') +
     '<div class="qe-top"><span>Heute: <b class="num" style="color:var(--text)">' + eur(day.spentToday) + '</b></span>' +
     (accRow ? '<span>' + esc(accRow.name.replace(/ \(.*\)/, '')) + ' Rest: <b class="num ' + (accRow.rest < 0 ? 'neg' : 'pos') + '">' + eur(accRow.rest) + '</b></span>' : '') + '</div>' +
-    '<div class="amount num' + (qe.amount ? '' : ' zero') + '" id="amt">' + esc(display) + ' €</div>' +
-    '<div class="chips"><button class="chip" data-act="editEntryAcc" aria-label="Konten bearbeiten"><span class="ii" style="margin:0">' + ico('pencil') + '</span></button>' + accounts.map(function (a) { return '<button class="chip' + (a.id === qe.accountId ? ' on' : '') + '" data-acc="' + a.id + '">' + esc(a.name.replace(/ \(.*\)/, '')) + '</button>'; }).join('') + '</div>' +
+    '<div class="seg" role="tablist"><button role="tab" data-qkind="ausgabe" class="' + (inc ? '' : 'on') + '">Ausgabe</button><button role="tab" data-qkind="einnahme" class="' + (inc ? 'on in' : '') + '">Einnahme</button></div>' +
+    '<div class="amount num' + (qe.amount ? (inc ? ' in' : '') : ' zero') + '" id="amt">' + (inc && qe.amount ? '+' : '') + esc(display) + ' €</div>' +
+    accountField(day) +
     '<div class="chips">' +
       '<button class="chip' + (qe.date && qe.date !== t ? ' on' : '') + '" data-act="date">' + inl('calendar') + (qe.date && qe.date !== t ? shortDate(qe.date) : 'Heute') + '</button>' +
       '<button class="chip' + (qe.note ? ' on' : '') + '" data-act="note">' + inl('note') + (qe.note ? esc(qe.note.slice(0, 18)) : 'Notiz') + '</button>' +
-      '<button class="chip flag' + (qe.reimb ? ' on' : '') + '" data-act="reimb">' + inl('undo') + 'Wird erstattet</button>' +
+      (inc ? '' : '<button class="chip flag' + (qe.reimb ? ' on' : '') + '" data-act="reimb">' + inl('undo') + 'Wird erstattet</button>') +
     '</div>' +
     '<div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', '⌫'].map(function (k) { return '<button data-key="' + k + '"' + (k === '⌫' ? ' aria-label="Löschen">' + ico('delL') : '>' + k) + '</button>'; }).join('') + '</div>' +
     '<div class="cats' + (qe.amount ? '' : ' disabled') + '">' + cats.map(function (c) {
+      if (inc) return '<button class="cat" data-cat="' + c.id + '"><span class="e">' + catIcon(c.icon) + '</span>' + esc(c.name) + '</button>';
       var p = c.soll ? Math.min(100, c.ist / c.soll * 100) : 0;
       return '<button class="cat" data-cat="' + c.id + '"><span class="e">' + catIcon(c.icon) + '</span>' + esc(c.name) +
         '<span class="rest num">' + (c.soll ? 'noch ' + eur(c.rest) : '') + '</span><span class="bar ' + pctClass(c.pct) + '" style="width:' + p + '%"></span></button>';
-    }).join('') + '</div>' +
+    }).join('') + (inc ? '<button class="cat add" data-act="newIncCat"><span class="e">' + ico('plus') + '</span>Neue Kategorie</button>' : '') + '</div>' +
     (function () { var r = recentTx(10); return '<h2>Letzte Einträge</h2>' + (r.length ? '<div class="card list">' + r.map(function (t) {
       return txRow(t).replace('<div class="muted small">', '<div class="muted small">' + esc(shortDate(t.date)) + ' · ');
     }).join('') + '</div>' : '<div class="card empty">Noch keine Einträge.</div>'); })() +
@@ -2527,14 +2559,56 @@ function pressKey(k) {
   }
   qe.amount = a; haptic(); renderEingabe();
 }
+// Eingabe startet mit dem zuletzt genutzten Konto (pro Gerät), sonst Standardkonto, sonst erstes Konto der Eingabe
+function startAccount() {
+  var ids = F.entryAccounts(S).map(function (a) { return a.id; }), last = dev().lastEntryAcc;
+  if (last && ids.indexOf(last) >= 0) return last;
+  if (ids.indexOf(S.meta.defaultAccountId) >= 0) return S.meta.defaultAccountId;
+  return ids[0] || null;
+}
+var ACC_ICON = { giro: 'bank', budget: 'wallet', sparen: 'target', depot: 'trend', schulden: 'card' };
+var ACC_GROUP = { giro: 'Girokonto', budget: 'Budgetkonten', sparen: 'Sparen', depot: 'Depot', schulden: 'Kredit' };
+function shortAcc(a) { return a.name.replace(/ \(.*\)/, ''); }
+function accountField(day) {
+  var a = qe.accountId ? acc(qe.accountId) : null;
+  if (!a) return '<button class="accsel" data-act="pickAcc"><span class="ai">' + ico('wallet') + '</span><span class="t"><small>Konto</small><b>Konto wählen</b></span><span class="chev">' + ico('chevR') + '</span></button>';
+  var r = day.perAccount.filter(function (x) { return x.accountId === a.id; })[0];
+  return '<button class="accsel" data-act="pickAcc" aria-label="Konto wählen"><span class="ai">' + ico(ACC_ICON[a.type] || 'wallet') + '</span><span class="t"><small>Konto</small><b>' + esc(shortAcc(a)) + '</b></span>' +
+    '<span class="v num">' + (r ? 'Rest ' + eur(r.rest) : eur(F.accountBalance(S, a.id, today()))) + '</span><span class="chev">' + ico('chevR') + '</span></button>';
+}
+// Auswahlliste von unten: Konten der Eingabe nach Art gruppiert, Budgetkonten mit Rest, sonst Kontostand
+function pickAccountSheet() {
+  var t = today(), day = F.daySummary(S, t), accs = F.entryAccounts(S), groups = {};
+  accs.forEach(function (a) { (groups[a.type] = groups[a.type] || []).push(a); });
+  var item = function (a) {
+    var r = day.perAccount.filter(function (x) { return x.accountId === a.id; })[0], b = F.accountBalance(S, a.id, t), on = a.id === qe.accountId;
+    return '<button class="item' + (on ? ' sel' : '') + '" data-pickacc="' + a.id + '"><span class="e">' + ico(ACC_ICON[a.type] || 'wallet') + '</span><div class="t"><div>' + esc(shortAcc(a)) + '</div>' +
+      '<div class="muted small">' + (r ? 'Rest im Budget' : 'Kontostand') + '</div></div>' +
+      (r ? '<span class="num ' + (r.rest < 0 ? 'neg' : 'pos') + '">' + eur(r.rest) + '</span>' : '<span class="num' + (b < 0 ? ' neg' : '') + '">' + eur(b) + '</span>') +
+      '<span class="ck">' + (on ? ico('check') : '') + '</span></button>';
+  };
+  var h = '<h3>Konto wählen</h3>';
+  ['giro', 'budget', 'sparen', 'depot', 'schulden'].forEach(function (k) { if (groups[k]) h += '<div class="grp">' + ACC_GROUP[k] + '</div><div class="card list pick">' + groups[k].map(item).join('') + '</div>'; });
+  if (!accs.length) h += '<div class="card empty">Kein Konto in der Eingabe.</div>';
+  openSheet(h + '<button class="btn sec" id="pEdit">' + inl('pencil') + 'Konten bearbeiten</button>', function (el) {
+    el.querySelectorAll('[data-pickacc]').forEach(function (b) { b.onclick = function () { qe.accountId = b.dataset.pickacc; closeSheet(); haptic(); renderEingabe(); }; });
+    el.querySelector('#pEdit').onclick = function () { closeSheet(); entryAccountsSheet(); };
+  });
+}
 function saveQuick(catId) {
   var cents = parseAmount(qe.amount);
   if (!cents || cents <= 0) { var el = $('#amt'); el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); return; }
-  var t = F.quickExpense(S, { amount: cents, categoryId: catId, accountId: qe.accountId, note: qe.note, date: qe.date || today(), reimbursable: qe.reimb }, today());
-  save(); haptic();
-  var c = F.incomeStatement(S, U.monthOf(t.date)).categories.filter(function (x) { return x.id === catId; })[0];
-  var msg = eur(cents) + ' ' + cat(catId).name + (qe.reimb ? ' · als Forderung' : (c && c.soll ? ' · noch ' + eur(c.rest) : ''));
-  qe.amount = ''; qe.note = ''; qe.reimb = false; qe.date = null;
+  var inc = qe.kind === 'einnahme', t, msg;
+  if (inc) {
+    t = F.quickIncome(S, { amount: cents, categoryId: catId, accountId: qe.accountId, note: qe.note, date: qe.date || today() }, today());
+    msg = '+' + eur(cents) + ' ' + cat(catId).name + ' · ' + shortAcc(acc(t.accountId));
+  } else {
+    t = F.quickExpense(S, { amount: cents, categoryId: catId, accountId: qe.accountId, note: qe.note, date: qe.date || today(), reimbursable: qe.reimb }, today());
+    var c = F.incomeStatement(S, U.monthOf(t.date)).categories.filter(function (x) { return x.id === catId; })[0];
+    msg = eur(cents) + ' ' + cat(catId).name + (qe.reimb ? ' · als Forderung' : (c && c.soll ? ' · noch ' + eur(c.rest) : ''));
+  }
+  save(); haptic(); setDev({ lastEntryAcc: qe.accountId });
+  qe.amount = ''; qe.note = ''; qe.reimb = false; qe.date = null; qe.kind = 'ausgabe';
   renderEingabe(); flash('[data-cat="' + catId + '"]'); flash('[data-tx="' + t.id + '"]');
   toast(msg, function () { F.deleteTransaction(S, t.id); save(); render(); });
 }
@@ -2962,7 +3036,7 @@ function deleteAccountFlow(id, after) {
   if (chk.balance !== 0) txt += '<br><br>' + inl('alert') + 'Auf dem Konto ist noch <b class="num">' + eur(chk.balance) + '</b>. Dieser Betrag zählt danach nicht mehr zu deinem Vermögen. Buche ihn vorher um, falls er noch da ist.';
   confirmSheet('Bist du sicher, dieses Konto zu löschen?', txt, 'Konto löschen', true, function () {
     try { F.deleteAccount(S, id, today()); } catch (err) { toast(err.message); return; }
-    if (qe.accountId === id) qe.accountId = S.meta.defaultAccountId;
+    if (qe.accountId === id) qe.accountId = startAccount();
     save(); render(); toast(a.name + ' gelöscht'); if (after) after();
   });
 }
@@ -3031,6 +3105,9 @@ function renderMehr() {
   h += '<h2>Kategorien</h2><div class="card list">' + S.categories.filter(function (c) { return c.kind === 'variabel'; }).map(function (c) {
     return '<button class="item" style="width:100%;text-align:left" data-catedit="' + c.id + '"><span class="e">' + catIcon(c.icon) + '</span><div class="t"><div>' + esc(c.name) + '</div><div class="muted small">' + esc(acc(c.accountId).name) + '</div></div><span class="num">' + eur(c.budget) + '</span></button>';
   }).join('') + '</div><button class="btn sec" data-act="newCat">+ Kategorie</button>';
+  h += '<h2>Einnahme-Kategorien</h2><div class="card list">' + S.categories.filter(function (c) { return c.kind === 'einnahme'; }).map(function (c) {
+    return '<button class="item" style="width:100%;text-align:left" data-catedit="' + c.id + '"><span class="e">' + catIcon(c.icon) + '</span><div class="t"><div>' + esc(c.name) + '</div></div></button>';
+  }).join('') + '</div><button class="btn sec" data-act="newIncCat">+ Einnahme-Kategorie</button>';
   var env = F.envelopeCheck(S, U.monthOf(t)).filter(function (e) { return !e.balanced; });
   env.forEach(function (e) { h += '<div class="banner y" style="margin-top:8px">' + bIc('scale') + esc(e.name) + ': Budgets ' + eur(e.budgets) + ' ≠ Zufluss ' + eur(e.funding) + '</div>'; });
   h += '<h2>Patch Notes</h2><div class="card small" id="notes">' + changelogHtml() + '</div>';
@@ -3063,26 +3140,33 @@ function goalSheet(id) {
     };
   });
 }
-function catSheet(id) {
-  var c = id ? U.byId(S.categories, id) : { name: '', icon: '🏷️', budget: 0, accountId: 'acc_alltag', kind: 'variabel' };
-  openSheet('<h3>' + (id ? 'Kategorie bearbeiten' : 'Neue Kategorie') + '</h3>' +
+function catSheet(id, kind) {
+  var c = id ? U.byId(S.categories, id) : { name: '', icon: kind === 'einnahme' ? '💶' : '🏷️', budget: 0, accountId: 'acc_alltag', kind: kind || 'variabel' };
+  var inc = c.kind === 'einnahme';
+  openSheet('<h3>' + (id ? 'Kategorie bearbeiten' : inc ? 'Neue Einnahme-Kategorie' : 'Neue Kategorie') + '</h3>' +
     '<label class="f">Name</label><input id="kName" value="' + esc(c.name) + '">' +
     '<label class="f">Symbol</label><input type="hidden" id="kIcon" value="' + esc(c.icon) + '"><div class="icpick">' +
     (iconKey(c.icon) && ICON_PICK.some(function (e) { return iconKey(e) === iconKey(c.icon); }) ? [] : [c.icon]).concat(ICON_PICK).map(function (e) {
       return '<button type="button" data-pick="' + esc(e) + '" aria-label="Symbol" class="' + ((iconKey(e) ? iconKey(e) === iconKey(c.icon) : e === c.icon) ? 'on' : '') + '">' + catIcon(e) + '</button>';
     }).join('') + '</div>' +
-    '<label class="f">Monatsbudget</label><input id="kBud" inputmode="decimal" value="' + centsToInput(c.budget) + '">' +
-    '<label class="f">Bezahlt von (Budget-Konto)</label><select id="kAcc">' + accountOptions(c.accountId, function (a) { return a.type === 'budget' || a.type === 'giro'; }) + '</select>' +
+    (inc ? '' : '<label class="f">Monatsbudget</label><input id="kBud" inputmode="decimal" value="' + centsToInput(c.budget) + '">' +
+    '<label class="f">Bezahlt von (Budget-Konto)</label><select id="kAcc">' + accountOptions(c.accountId, function (a) { return a.type === 'budget' || a.type === 'giro'; }) + '</select>') +
     '<button class="btn" id="kOk">Speichern</button><button class="btn sec" id="kNo">Abbrechen</button>', function (el) {
     el.querySelector('#kNo').onclick = closeSheet;
     el.querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () {
       el.querySelectorAll('[data-pick]').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); el.querySelector('#kIcon').value = b.dataset.pick;
     }; });
     el.querySelector('#kOk').onclick = function () {
-      var name = el.querySelector('#kName').value.trim(), bud = el.querySelector('#kBud').value.trim() ? parseAmount(el.querySelector('#kBud').value) : 0;
-      if (!name || isNaN(bud) || bud < 0) { toast('Name und Budget prüfen'); return; }
-      var upd = { name: name, icon: el.querySelector('#kIcon').value.trim() || '🏷️', budget: bud, accountId: el.querySelector('#kAcc').value };
-      if (id) Object.assign(c, upd); else S.categories.push(Object.assign({ id: 'cat_' + Date.now().toString(36), kind: 'variabel' }, upd));
+      var name = el.querySelector('#kName').value.trim(), icon = el.querySelector('#kIcon').value.trim() || '🏷️', upd;
+      if (inc) {
+        if (!name) { toast('Name fehlt'); return; }
+        upd = { name: name, icon: icon };
+      } else {
+        var bud = el.querySelector('#kBud').value.trim() ? parseAmount(el.querySelector('#kBud').value) : 0;
+        if (!name || isNaN(bud) || bud < 0) { toast('Name und Budget prüfen'); return; }
+        upd = { name: name, icon: icon, budget: bud, accountId: el.querySelector('#kAcc').value };
+      }
+      if (id) Object.assign(c, upd); else S.categories.push(Object.assign({ id: 'cat_' + Date.now().toString(36), kind: c.kind }, upd));
       save(); closeSheet(); render(); toast('Gespeichert ✓');
     };
   });
@@ -3114,7 +3198,7 @@ document.getElementById('importFile').addEventListener('change', function (e) {
       return go();
     }
     var info = 'Die Datei „' + esc(f.name) + '“ enthält ' + n + ' Buchungen (Export vom ' + (res.state.meta.lastExport ? shortDate(res.state.meta.lastExport) : '?') + ').';
-    var finish = function (msg) { save(); setDev({ lastImportAt: new Date().toISOString() }); importPrompt = false; $('#tabs').style.display = ''; qe.accountId = S.meta.defaultAccountId; F.runStandingOrders(S, today()); save(); view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); toast(msg); };
+    var finish = function (msg) { save(); setDev({ lastImportAt: new Date().toISOString() }); importPrompt = false; $('#tabs').style.display = ''; qe.accountId = startAccount(); F.runStandingOrders(S, today()); save(); view = WIDE.matches ? 'dashboard' : 'eingabe'; render(); toast(msg); };
     if (!S || !S.meta.onboarded) { S = res.state; S.meta.onboarded = true; return finish('Import erfolgreich ✓'); }
     openSheet('<h3>Daten importieren</h3><p class="muted">' + info + '</p>' +
       '<button class="btn" id="mMerge">Zusammenführen (empfohlen)</button><p class="muted small">Neue Einträge beider Geräte bleiben erhalten, bei Änderungen am selben Eintrag gewinnt die neuere, Gelöschtes bleibt gelöscht.</p>' +
@@ -3143,6 +3227,7 @@ document.getElementById('app').addEventListener('click', function (e) {
   var d = b.dataset;
   if (d.key) return pressKey(d.key);
   if (d.cat) return saveQuick(d.cat);
+  if (d.qkind) { qe.kind = d.qkind; if (d.qkind === 'einnahme') qe.reimb = false; haptic(); return renderEingabe(); }
   if (d.acc) { qe.accountId = d.acc; return renderEingabe(); }
   if (d.settle) return settleSheet(d.settle);
   if (d.claim) return claimSheet(null, d.claim);
@@ -3161,6 +3246,7 @@ document.getElementById('app').addEventListener('click', function (e) {
   if (d.act === 'saveClosing') return saveClosing(d.cm);
   if (d.act === 'newAcc') return newAccountSheet();
   if (d.act === 'editEntryAcc') return entryAccountsSheet();
+  if (d.act === 'pickAcc') return pickAccountSheet();
   if (d.act === 'newPos') return posSheet(null, d.dep);
   if (d.act === 'reconcile') return reconcileSheet(d.dep);
   if (d.act === 'depotImport') return depotImportSheet(d.dep);
@@ -3190,6 +3276,7 @@ document.getElementById('app').addEventListener('click', function (e) {
     case 'transfer': return transferSheet();
     case 'newSo': return soSheet(null);
     case 'newCat': return catSheet(null);
+    case 'newIncCat': return catSheet(null, 'einnahme');
     case 'reimb': qe.reimb = !qe.reimb; return renderEingabe();
     case 'note':
       return openSheet('<h3>Notiz</h3><input id="nTxt" value="' + esc(qe.note) + '" placeholder="z. B. Bäcker, Dienstreise Hamburg"><button class="btn" id="nOk">Übernehmen</button>', function (el) {

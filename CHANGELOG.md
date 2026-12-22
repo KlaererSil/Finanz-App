@@ -2,6 +2,11 @@
 
 Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
+## Revision 2026-12-22
+
+### Eingabe
+- Das Feld „Konto“ steht jetzt über dem Betrag, direkt unter dem Umschalter Ausgabe/Einnahme.
+
 ## Revision 2026-12-21
 
 ### Eingabe

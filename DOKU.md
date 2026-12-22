@@ -29,7 +29,7 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 
 **Konto anlegen:** Reiter „Konten“ → „+ Konto anlegen“ (Name, Art, aktueller Stand).
 
-**Konto wählen:** In der Eingabe steht unter dem Betrag das Feld „Konto“ mit dem zuletzt genutzten Konto (pro Gerät gemerkt, sonst das Standardkonto). Ein Tipp öffnet eine Liste aller Konten der Eingabe, gruppiert nach Art, mit Rest im Budget (Budgetkonten) bzw. Kontostand.
+**Konto wählen:** In der Eingabe steht über dem Betrag (unter dem Umschalter Ausgabe/Einnahme) das Feld „Konto“ mit dem zuletzt genutzten Konto (pro Gerät gemerkt, sonst das Standardkonto). Ein Tipp öffnet eine Liste aller Konten der Eingabe, gruppiert nach Art, mit Rest im Budget (Budgetkonten) bzw. Kontostand.
 
 **Konten in der Eingabe:** „Konten bearbeiten“ unten in der Konto-Liste öffnet „Konten in der Eingabe“. Dort legst du Konten an, änderst die Reihenfolge mit ▲▼, blendest Konten nur aus der Eingabe aus („Ausblenden“ / „+ Anzeigen“) oder löschst sie ganz (🗑, mit Sicherheitsabfrage). Neue Konten erscheinen sofort in der Eingabe. Ohne eigene Auswahl zeigt die Eingabe Giro-, Budget- und Schuldenkonten.
 

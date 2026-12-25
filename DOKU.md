@@ -33,6 +33,8 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 
 **Konten in der Eingabe:** „Konten bearbeiten“ unten in der Konto-Liste öffnet „Konten in der Eingabe“. Dort legst du Konten an, änderst die Reihenfolge mit ▲▼, blendest Konten nur aus der Eingabe aus („Ausblenden“ / „+ Anzeigen“) oder löschst sie ganz (🗑, mit Sicherheitsabfrage). Neue Konten erscheinen sofort in der Eingabe. Ohne eigene Auswahl zeigt die Eingabe Giro-, Budget- und Schuldenkonten.
 
+**Ausgaben aus dem Widget:** Das Widget sammelt Ausgaben (Betrag, Kategorie, Datum) und übergibt sie als Link `finanzmanager.html#w=1~id.cent.kategorie.JJJJMMTT~…`. Der Teil hinter `#` wird nicht an den Server geschickt. Die App zeigt die Liste, vorbelegt mit dem zuletzt genutzten Konto, und bucht sie nach „buchen“. Jede Buchung hat die feste ID `wgt_…`, deshalb wird dieselbe Liste nicht doppelt gebucht. Links öffnen auf dem iPhone den Browser; für die App auf dem Home-Bildschirm dort „Für die Home-Bildschirm-App kopieren“ und in der App „Aus Widget einfügen“ antippen. Danach im Widget „Leeren“.
+
 **Einnahmen eingeben:** Oben in der Eingabe von „Ausgabe“ auf „Einnahme“ umschalten, Betrag tippen, Konto wählen, Kategorie antippen. Die Buchung (Typ „einnahme“) erhöht den Kontostand und zählt in der GuV als Einnahme. Eigene Einnahme-Kategorien ohne Budget legst du über die Kachel „Neue Kategorie“ oder unter „Mehr“ → „Einnahme-Kategorien“ an. Nach dem Speichern springt die Eingabe zurück auf „Ausgabe“.
 
 **Konto löschen:** Konto antippen → „Konto löschen“ → Sicherheitsabfrage „Bist du sicher, dieses Konto zu löschen?“.
@@ -41,6 +43,15 @@ Persönliche Finanz-Web-App als **eine HTML-Datei**. Sie läuft im Browser (iPho
 - Daueraufträge von oder zu dem Konto werden mit gelöscht (die Abfrage nennt sie).
 - Bezahlt das Konto noch Kategorien, geht Löschen erst, wenn sie unter „Mehr“ → Kategorien umgehängt sind.
 - Ist noch Geld darauf, warnt die Abfrage: Der Betrag zählt danach nicht mehr zum Vermögen.
+
+## Geheim-Modus
+
+Zum Vorzeigen der App ohne echte Zahlen. Ein- und ausschalten mit dem Auge in der Kennzahl-Karte (in der Eingabe oben rechts) oder unter „Mehr“ → „Geheim-Modus“. Solange er an ist, ist das Auge auf jeder Seite leicht blau markiert; ein Tipp darauf schaltet ihn aus.
+- **Verdeckt:** alle Beträge, Prozente, Zinssätze, Stückzahlen und Kurse als Punkte („•••• €“, „•• %“), immer gleich lang und ohne Vorzeichen. Das gilt auch für Beträge in Hinweisen, Meldungen und Notizen (mit €, EUR oder Euro) und für vorbelegte Betragsfelder.
+- **Grau:** Rot, Gelb und Grün bei Zahlen und Balken. Alle Balken sind gleich lang, Diagramme sind durch einen Platzhalter ersetzt.
+- **Ausgeblendet:** Hinweise, die auch ohne Zahl verraten, wie es steht (Überplant, Sparhebel, Empfehlungen, Warnungen, Budgetüberschreitungen, Fazit, „Dispo“).
+- **Sichtbar bleiben:** Namen von Konten, Kategorien, Zielen, Wertpapieren und Personen, Daten, Prognose-Monate, der gerade getippte Betrag in der Eingabe. Ein verdecktes Feld zeigt den Wert, sobald du darin tippst (die erste Eingabe ersetzt ihn).
+- Die Einstellung gilt nur für das Gerät, bleibt nach einem Neustart an und ändert keine Daten. Der Export enthält immer die echten Zahlen.
 
 ## Verlauf: Suche, Filter, Wischen
 

@@ -2,6 +2,19 @@
 
 Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
+## Revision 2026-12-25
+
+### Geheim-Modus
+- Neu: Mit dem Auge auf jeder Seite (oder unter „Mehr“) verdeckst du alle Beträge, Prozente, Stückzahlen und Diagramme, um die App anderen zu zeigen. Rot, Gelb und Grün bei Zahlen und Balken werden grau, Balken sind alle gleich lang. Warnungen, Budgetüberschreitungen und Fazit sind ausgeblendet.
+- Ist der Modus an, bleibt das Auge auf jeder Seite leicht blau markiert. Ein Tipp darauf schaltet ihn wieder aus.
+- Der Modus bleibt nach dem Schließen der App an und gilt nur für dieses Gerät. Buchen geht weiter: Der gerade getippte Betrag bleibt sichtbar.
+
+## Revision 2026-12-24
+
+### Widget
+- Neu: Ausgaben aus dem Home-Bildschirm-Widget übernehmen. Das Widget öffnet die App mit der Liste, du prüfst Konto und Kategorie und buchst alles auf einmal. Doppelt gebucht wird nichts.
+- Neu: „Aus Widget einfügen“ in der Eingabe für die App auf dem Home-Bildschirm. Der Browser und die Home-Bildschirm-App haben getrennte Daten, deshalb geht die Liste dort über „Kopieren“ und „Einfügen“.
+
 ## Revision 2026-12-22
 
 ### Eingabe

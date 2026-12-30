@@ -2,6 +2,11 @@
 
 Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
+## Revision 2026-12-30
+
+### Tab-Leiste
+- Behoben: Die Tab-Leiste rutscht auf dem iPhone beim Scrollen nicht mehr nach oben, zum Beispiel in der Eingabe. Es scrollt nur noch der Inhalt darüber, die Leiste bleibt am unteren Rand.
+
 ## Revision 2026-12-25
 
 ### Geheim-Modus

@@ -128,6 +128,7 @@ Oben zeigt die Kennzahl „Abgleich offen: X Konten“, also wie viele Kontostä
 Die Oberfläche folgt den Apple Human Interface Guidelines, auf iPhone und iPad gleich:
 - **Seitenkopf:** Jede Seite beginnt mit einem großen, linksbündigen Titel (34 pt) an derselben Stelle. Monatsseiten (Monat, Verlauf, GuV, Abschluss) zeigen den Monat als Titel, das Jahr etwas kleiner daneben und rechts die Pfeile ‹ ›. Die Eingabe hat bewusst keinen Titel, damit das Tastenfeld daumennah bleibt.
 - **Erster Block:** Zuerst Hinweise (Abschluss, Backup, Verteilung), dann eine Kennzahl-Karte: Übersicht und Konten = Nettovermögen, Monat = Rest-Budget, GuV = Ergebnis, Bilanz = Vermögen, Verlauf = Ausgaben des Monats, Abschluss = offene Kontoabgleiche. „Mehr“ hat keine Kennzahl.
+- **Tab-Leiste (iPhone):** Die Seite selbst scrollt nie, nur der Inhalt (`#app`). Die Leiste sitzt fest am unteren Rand, weil iOS mit `position:fixed` angeheftete Leisten beim Scrollen verschieben kann. Neuer Code scrollt mit `toTop()` nach oben, nicht mit `window.scrollTo`. Das iPad scrollt weiter die ganze Seite neben der Seitenleiste.
 - **Schriftskala:** 34 (Titel, Kennzahl) · 22 (Zwischenwerte, Sheet-Titel) · 17 (Text, Buttons) · 15 (Nebentext, Tabellen, Chips) · 13 (Labels, Abschnittsüberschriften) · 11 (Tab-Leiste). Ausnahme: der Betrag in der Eingabe (46).
 - **Abstände:** 8-pt-Raster (4, 8, 16, 24, 32 px).
 - **Formen:** Karten und Sheets 16 px Radius, Buttons und Felder 12 px, Chips und Balken als Kapsel. Karten ohne Schatten, nur hellere Fläche und feine Linie.
@@ -142,7 +143,7 @@ Die Oberfläche folgt den Apple Human Interface Guidelines, auf iPhone und iPad 
 | `finanz-core.js` | Kernlogik ohne Abhängigkeiten (Browser + Node) |
 | `finanz-core.test.js` | Tests: `node finanz-core.test.js` |
 | `build/app.template.html` | Oberfläche |
-| `build/e2e*.js` | Oberflächentests im Headless-Chrome (`e2e_neu.js` = Testfälle der Revision 15.12., `e2e_forderungen.js` = Forderungen und Schulden) |
+| `build/e2e*.js` | Oberflächentests im Headless-Chrome (`e2e_neu.js` = Testfälle der Revision 15.12., `e2e_forderungen.js` = Forderungen und Schulden, `e2e_tableiste.js` = Tab-Leiste bleibt beim Scrollen unten) |
 | `anforderungen/` | Anforderungen und Testfälle neuer Vorhaben (V-Modell) |
 | `build/build.js` | baut `finanzmanager.html` (Kern + PDF-Leser + Patch Notes) und prüft, dass keine persönlichen Wörter enthalten sind |
 | `CHANGELOG.md` | Patch Notes, eine Revision pro Tag. Erscheint in der App unter „Mehr“. |

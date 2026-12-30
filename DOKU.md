@@ -53,6 +53,14 @@ Zum Vorzeigen der App ohne echte Zahlen. Ein- und ausschalten mit dem Auge in de
 - **Sichtbar bleiben:** Namen von Konten, Kategorien, Zielen, Wertpapieren und Personen, Daten, Prognose-Monate, der gerade getippte Betrag in der Eingabe. Ein verdecktes Feld zeigt den Wert, sobald du darin tippst (die erste Eingabe ersetzt ihn).
 - Die Einstellung gilt nur für das Gerät, bleibt nach einem Neustart an und ändert keine Daten. Der Export enthält immer die echten Zahlen.
 
+## GuV: Vergleich mit dem Vormonat
+
+Prozent je Kategorie und für die Summen, Sparquote in Prozentpunkten (`incomeComparison`). Laufender Monat bis heute gegen Vormonat bis zum gleichen Tag, vergangene Monate ganz. Ist der Vormonat 0, steht dort „neu“ oder „–“. Ist der Vormonat nur teilweise erfasst (App-Start mitten im Monat), weist ein Hinweis darauf hin.
+
+## Verlauf: Trennung nach Abschluss und Export
+
+`closingState` liefert je abgeschlossenem Monat: grün = Abschluss und danach Export, gelb = Export fehlt oder Buchungen wurden nach dem Abschluss geändert. Geänderte Buchungen stehen über der Linie. Daueraufträge und Sparplanbuchungen zählen nur, wenn sich dadurch die Summen ändern. Bearbeiten bleibt immer möglich.
+
 ## Verlauf: Suche, Filter, Wischen
 
 - Oben steht die Kennzahl „Ausgaben <Monat>“ (wie in der GuV, ohne erstattbare Ausgaben). Darunter der Vergleich zum Vormonat bis zum gleichen Tag, bei vergangenen Monaten ganzer Monat gegen ganzen Vormonat.
@@ -113,12 +121,12 @@ Die Daueraufträge in der Bank-App änderst du selbst.
 - **Kurs-Kürzel:** Für jedes Wertpapier einmal zuordnen. Die App schlägt eins vor, Xetra bzw. eine Euro-Börse wird bevorzugt.
 - **Sparplan:** Hinterlege je Wertpapier einen Betrag, dazu den Ausführungstag und den Startmonat. Am Ausführungstag gilt: Stück += Betrag ÷ aktueller Kurs (geschätzt). Der Einstandskurs wird als gleitender Durchschnitt fortgeführt, das Guthaben sinkt um die Summe. Der Monatsabschluss mit PDF/CSV korrigiert die Werte.
 - **Gewinn/Verlust:** Kurswert minus Einstand, je Position und je Depot.
-- **Depotverlauf:** Nach den Live-Kursen speichert die App einmal am Tag je Depot Kurswert und Einstand (`depotHistory`, ein Eintrag pro Depot und Tag). Das Diagramm in der Bilanz zeigt beide Linien, pro Depot oder alle zusammen. Rückwirkende Werte gibt es nicht.
+- **Depotverlauf:** Nach den Live-Kursen speichert die App einmal am Tag je Depot Kurswert und Einstand (`depotHistory`, ein Eintrag pro Depot und Tag). Das Datum ist das jüngste Kursdatum der Positionen: Vor neuen Kursen wird der letzte Stand auf seinem Datum gesichert, ohne neue Kurse entsteht kein Punkt für heute. Auszüge zählen mit ihrem eigenen Datum. Beim Zusammenführen wird der Depotstand der importierten Datei nachgetragen, falls er fehlt. Das Diagramm in der Bilanz zeigt beide Linien mit echten Tagesabständen, pro Depot oder alle zusammen.
 
 ## Monatsabschluss
 
 Oben zeigt die Kennzahl „Abgleich offen: X Konten“, also wie viele Kontostände noch nicht eingetragen sind. Nach dem Speichern steht dort „Abgeschlossen“. Die App erinnert dich am Monatsletzten, fragt am 1. nach und erinnert danach täglich. Die Erinnerung lässt sich pro Monat pausieren. Der Abschluss enthält:
-- GuV, Top-3-Ausgaben, Budgetüberschreitungen und ein Fazit
+- GuV mit Erklärungen (i), Top-3-Ausgaben, Budgetüberschreitungen und Budgeteinsparungen (Betrag und Prozent des Budgets) und ein Fazit
 - die Umbuchung des Restbudgets (übriges Budget verfällt)
 - den Abgleich der Kontostände, Abweichungen werden als Korrektur gebucht
 - einen Snapshot für den Vermögensverlauf. Wird er nach dem 1. des Folgemonats erstellt, gilt er als „verspätet“.
@@ -143,7 +151,7 @@ Die Oberfläche folgt den Apple Human Interface Guidelines, auf iPhone und iPad 
 | `finanz-core.js` | Kernlogik ohne Abhängigkeiten (Browser + Node) |
 | `finanz-core.test.js` | Tests: `node finanz-core.test.js` |
 | `build/app.template.html` | Oberfläche |
-| `build/e2e*.js` | Oberflächentests im Headless-Chrome (`e2e_neu.js` = Testfälle der Revision 15.12., `e2e_forderungen.js` = Forderungen und Schulden, `e2e_tableiste.js` = Tab-Leiste bleibt beim Scrollen unten) |
+| `build/e2e*.js` | Oberflächentests im Headless-Chrome (`e2e_neu.js` = Testfälle der Revision 15.12., `e2e_forderungen.js` = Forderungen und Schulden, `e2e_tableiste.js` = Tab-Leiste bleibt beim Scrollen unten, `e2e_abschluss.js` = GuV-Vergleich, Depotverlauf, Abschluss, Trennung im Verlauf) |
 | `anforderungen/` | Anforderungen und Testfälle neuer Vorhaben (V-Modell) |
 | `build/build.js` | baut `finanzmanager.html` (Kern + PDF-Leser + Patch Notes) und prüft, dass keine persönlichen Wörter enthalten sind |
 | `CHANGELOG.md` | Patch Notes, eine Revision pro Tag. Erscheint in der App unter „Mehr“. |

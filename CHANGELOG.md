@@ -4,6 +4,25 @@ Alle Änderungen eines Tages bilden eine Revision. Die neueste steht oben.
 
 ## Revision 2026-12-30
 
+### GuV
+- Neu: Veränderung zum Vormonat in Prozent für Einnahmen, Ausgaben und jede Kategorie, bei der Sparquote in Prozentpunkten. Grün heißt besser, rot schlechter. Der laufende Monat wird mit dem Vormonat bis zum gleichen Tag verglichen.
+
+### Depotverlauf
+- Behoben: Der letzte Depotstand ging verloren, wenn die App neue Kurse geladen hat. Er wird jetzt vorher auf seinem eigenen Datum gesichert. Ohne neue Kurse entsteht kein Punkt mehr für heute.
+- Ein eingelesener Auszug landet mit seinem Datum im Verlauf. Beim Zusammenführen mit einer älteren Exportdatei wird deren Depotstand nachgetragen.
+- Die Abstände im Diagramm entsprechen jetzt den echten Tagen.
+
+### Abschluss
+- Neu: Budgetüberschreitungen auch in Prozent, dazu Budgeteinsparungen in Grün mit Betrag und Prozent.
+- Neu: Kleines (i) bei Einnahmen, Ausgaben und Sparquote. Drüberfahren oder Antippen erklärt die Zahl.
+- Behoben: „Kontoen“ heißt jetzt „Konten“.
+
+### Verlauf
+- Neu: Nach Abschluss und Export zeigt eine grüne Trennlinie, dass der Monat erledigt ist. Fehlt der Export oder hat sich danach etwas geändert, ist die Linie gelb. Neue oder geänderte Buchungen stehen darüber. Alles bleibt bearbeitbar.
+
+### Bilanz
+- Mehr Abstand zwischen „+ Forderung“ / „+ Schuld“ und dem Depotverlauf.
+
 ### Tab-Leiste
 - Behoben: Die Tab-Leiste rutscht auf dem iPhone beim Scrollen nicht mehr nach oben, zum Beispiel in der Eingabe. Es scrollt nur noch der Inhalt darüber, die Leiste bleibt am unteren Rand.
 
